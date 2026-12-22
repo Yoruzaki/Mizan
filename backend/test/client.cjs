@@ -3,15 +3,20 @@ const accounts = JSON.parse(
   require("fs").readFileSync(process.env.ACCOUNTS, "utf8"),
 );
 const base = "http://127.0.0.1:3199/api/v1/";
-async function start(t) {
+async function start(t, overrides = {}) {
   const server = require("child_process").spawn(
     process.execPath,
     ["dist/main.js"],
-    { env: { ...process.env, PORT: "3199" } },
+    { env: { ...process.env, PORT: "3199", ...overrides } },
   );
   server.stderr.pipe(process.stderr);
   server.stdout.resume();
-  t.after(() => server.kill());
+  t.after(async () => {
+    if (server.exitCode !== null) return;
+    const exited = require("node:events").once(server, "exit");
+    server.kill();
+    await exited;
+  });
   for (let i = 0; i < 100; i++) {
     if ((await fetch(base + "health").catch(() => null))?.ok) return;
     await new Promise((r) => setTimeout(r, 150));

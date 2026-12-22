@@ -12,6 +12,7 @@ erDiagram
  Department ||--o{ DepartmentRequestType : offers
  RequestType ||--o{ DepartmentRequestType : defines
  User ||--o{ Request : submits
+ User o|--o{ Request : represents
  Department ||--o{ Request : routes
  RequestType ||--o{ Request : classifies
  Request ||--|{ RequestHistory : transitions
@@ -34,7 +35,7 @@ SystemSetting holds policy JSON. LoginAttempt tracks throttling windows using ha
 | Action | ADMIN | CLERK | LAWYER |
 | --- | --- | --- | --- |
 | Manage users, routing, policies, imports, audit | Yes | No | No |
-| Submit | No | No | Own identity |
+| Submit | No | Assigned departments with clerkIntake enabled | Own identity |
 | List, read, history and counts | All | Current assignments | Own |
 | Correct | Reason required | No | Before receipt when enabled, with reason |
 | Cancel | Before receipt | No | Before receipt when enabled |
@@ -58,6 +59,13 @@ POST auth/login accepts username (also accepts the professional registration num
 | notifications, notifications/{id} | GET own inbox with unread count, PATCH a single item with an empty object to read it. |
 | settings, settings/announcement | GET policy, PATCH complete policy as admin. POST announcement with ar and fr. |
 | statistics, audit-logs, reports | GET live counts, admin audit page with optional actorId or authorized report history. |
+
+### Clerk entry on behalf of a lawyer
+Use the clerk's Daily or Requests screen. The administrator controls this action with clerkIntake in Settings. It starts enabled for local development and disabled by default in production. The new migration preserves the original lawyer as submittedById on earlier requests. The backend always gets the entering clerk from the active session and checks the assignment again during the transaction.
+
+For an existing account, POST requests/intake/lookup with departmentId and the exact registrationNumber. Check the returned fullName. POST requests with the standard fields below and an additional lawyer object containing kind set to registered and registrationNumber. Only the linked lawyer can see this request on mobile. The clerk cannot list accounts or alter professional identities.
+
+For a visiting lawyer, set lawyer.kind to external and provide lawyer.fullName. Optional fields are lawyer.country, lawyer.bar and lawyer.registrationNumber. No national registration number or account is required. The request carries the professional details without creating login credentials. No notifications go to unrelated accounts. History and audit identify the clerk. Status changes, reports, deadlines and required fields work as for other requests.
 
 ### Submitting
 POST requests with a fresh UUID in Idempotency-Key. Retry an ambiguous network result with the same key and unchanged payload. The transaction checks ownership, active configuration, deadline, required fields and duplicate content. The authenticated lawyer supplies no identity fields. A repeated successful key returns the persisted record. A new key matching a non-cancelled request within 60 seconds yields a conflict.

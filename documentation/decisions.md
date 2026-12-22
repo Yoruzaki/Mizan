@@ -1,4 +1,8 @@
 # Decisions pending institutional review
+
+The local password-only trial is restricted to username admin, the development environment, loopback server and database, and the localhost Vite origin. It requires an explicit process flag MIZAN_LOCAL_ADMIN_TRIAL=1, runs for at most 24 hours after startup and bounds trial session expiry to that time. Normal startup requires OTP for new administrator sign-ins. Do not add this flag to deployment files. The first-login password change still applies. Use fictional records only.
+
+Clerk entry for visiting lawyers records only the information supplied for the request. The organization must decide how staff confirm a visiting professional's identity and authority before use with real cases.
 Administrative coordination only. Receipt is never a judicial ruling or acceptance. The organization must supply bilingual names, authorized courts, departments, request types, fields, deadline semantics, hearing requirements, clerk actions, logo, report format, support channel and default province. Dates refer to Africa/Algiers. Start without a cutoff, optional fields or clerk actions required by policy. Case identifier and concerned person identify each request. No lawyer changes after receipt. Changes before receipt and clerk actions require explicit settings. Staff corrections require a reason. Preserve prior values.
 
 Use in-app notifications only. No third-party push, analytics or external storage. Administrator TOTP secrets are provisioned out of band. No production seed. No automatic destruction of records. Obtain written hosting, processor, retention, legal basis and deletion approvals before handling live data. Test capacity on the intended infrastructure before launch.

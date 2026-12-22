@@ -2,6 +2,7 @@ import { Controller, Get, Req, Param, Patch, Post } from "@nestjs/common";
 import { Prisma, Status } from "@prisma/client";
 import { DateTime } from "luxon";
 import { z } from "zod";
+import { identifier } from "../users/users";
 import {
   Actor,
   Tx,
@@ -66,6 +67,7 @@ export function where(r: Actor, input: unknown): Prisma.RequestWhereInput {
             { caseNumber: term },
             { referenceNumber: term },
             { lawyerNameSnapshot: term },
+            { lawyerRegistrationSnapshot: term },
             { concernedPersonName: term },
           ],
         }),
@@ -96,6 +98,55 @@ const form = z
     notes: text.nullish(),
   })
   .strict();
+const representative = z.discriminatedUnion("kind", [
+  z.strictObject({
+    kind: z.literal("registered"),
+    registrationNumber: identifier,
+  }),
+  z.strictObject({
+    kind: z.literal("external"),
+    fullName: str,
+    registrationNumber: str.optional(),
+    country: str.optional(),
+    bar: str.optional(),
+  }),
+]);
+async function checkIntake(tx: Tx, actorId: string, departmentId: string) {
+  if (!(await settings(tx)).clerkIntake) fail(403);
+  // Hold the assignment until commit so a simultaneous revocation cannot race the insert.
+  const assigned = await tx.$queryRaw<
+    { id: string }[]
+  >`SELECT id FROM "ClerkAssignment"
+    WHERE "clerkId"=${actorId}::uuid AND "departmentId"=${departmentId}::uuid FOR SHARE`;
+  if (!assigned.length) fail(403);
+}
+async function lawyerInfo(
+  tx: Tx,
+  actorId: string,
+  entry?: z.infer<typeof representative>,
+) {
+  if (entry?.kind === "external")
+    return {
+      lawyerId: null,
+      lawyerNameSnapshot: entry.fullName,
+      lawyerRegistrationSnapshot: entry.registrationNumber ?? null,
+      externalCountry: entry.country ?? null,
+      externalBar: entry.bar ?? null,
+    };
+  const profile = await tx.lawyerProfile.findFirstOrThrow({
+    where: {
+      ...(entry
+        ? { registrationNumber: entry.registrationNumber }
+        : { userId: actorId }),
+      user: { role: "LAWYER", isActive: true },
+    },
+  });
+  return {
+    lawyerId: profile.userId,
+    lawyerNameSnapshot: profile.firstNameAr + " " + profile.lastNameAr,
+    lawyerRegistrationSnapshot: profile.registrationNumber,
+  };
+}
 async function validate(tx: Tx, data: z.infer<typeof form>) {
   const link = await tx.departmentRequestType.findFirst({
     where: {
@@ -186,15 +237,33 @@ export class Requests {
   @Get(":id/history") async history(@Req() r: Actor, @Param("id") key: string) {
     return (await this.detail(r, key)).requestHistoryrequest;
   }
-  @roles("LAWYER") @Post() async create(@Req() r: Actor) {
-    const key = id.parse(r.headers["idempotency-key"]),
-      data = form.parse(r.body),
-      payloadHash = hash(JSON.stringify(data)),
-      lawyerId = r.user.id;
+  @roles("CLERK") @Post("intake/lookup") async lookup(@Req() r: Actor) {
+    const { departmentId, registrationNumber } = z
+      .strictObject({ departmentId: id, registrationNumber: identifier })
+      .parse(r.body);
     return db.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtext(${lawyerId}))`;
-      const exists = await tx.request.findUnique({
-        where: { lawyerId_idempotencyKey: { lawyerId, idempotencyKey: key } },
+      await checkIntake(tx, r.user.id, departmentId);
+      const info = await lawyerInfo(tx, r.user.id, {
+        kind: "registered",
+        registrationNumber,
+      });
+      await audit(tx, r, "INTAKE_LOOKUP", "User", info.lawyerId!);
+      return { fullName: info.lawyerNameSnapshot };
+    });
+  }
+  @roles("LAWYER", "CLERK") @Post() async create(@Req() r: Actor) {
+    const key = id.parse(r.headers["idempotency-key"]);
+    const submittedById = r.user.id;
+    const { lawyer, ...data } =
+      r.user.role === "CLERK"
+        ? form.extend({ lawyer: representative }).parse(r.body)
+        : { ...form.parse(r.body), lawyer: undefined };
+    const payloadHash = hash(JSON.stringify({ ...data, lawyer }));
+    return db.$transaction(async (tx) => {
+      if (lawyer) await checkIntake(tx, submittedById, data.departmentId);
+      await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtext(${submittedById}))`;
+      const exists = await tx.request.findFirst({
+        where: { submittedById, idempotencyKey: key, ...scope(r) },
         include,
       });
       if (exists) {
@@ -202,20 +271,24 @@ export class Requests {
         return exists;
       }
       const valid = await validate(tx, data);
+      const info = await lawyerInfo(tx, submittedById, lawyer);
+      const { lawyerId } = info;
+      const sameLawyer = lawyerId ? { lawyerId } : info;
+      const fingerprint = hash(
+        JSON.stringify([sameLawyer, data.departmentId, data.caseNumber]),
+      );
+      await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(1,hashtext(${fingerprint}))`;
       if (
         await tx.request.findFirst({
           where: {
             ...valid,
-            lawyerId,
+            ...sameLawyer,
             status: { not: "CANCELLED" },
             createdAt: { gt: new Date(Date.now() - 60000) },
           },
         })
       )
         fail(409);
-      const profile = await tx.lawyerProfile.findUniqueOrThrow({
-        where: { userId: lawyerId },
-      });
       const [n] = await tx.$queryRaw<
         { n: bigint }[]
       >`SELECT nextval('request_reference') AS n`;
@@ -224,20 +297,30 @@ export class Requests {
       const item = await tx.request.create({
         data: {
           ...valid,
-          lawyerId,
+          ...info,
+          submittedById,
           referenceNumber,
           idempotencyKey: key,
           payloadHash,
-          lawyerNameSnapshot: profile.firstNameAr + " " + profile.lastNameAr,
-          lawyerRegistrationSnapshot: profile.registrationNumber,
         },
         include,
       });
       await tx.requestHistory.create({
-        data: { actorId: lawyerId, requestId: item.id, newStatus: "SUBMITTED" },
+        data: {
+          actorId: submittedById,
+          requestId: item.id,
+          newStatus: "SUBMITTED",
+        },
       });
-      await notice(tx, lawyerId, item.id, "SUBMITTED");
-      await audit(tx, r, "SUBMIT", "Request", item.id);
+      if (lawyerId) await notice(tx, lawyerId, item.id, "SUBMITTED");
+      await audit(
+        tx,
+        r,
+        lawyer ? "CLERK_SUBMIT" : "SUBMIT",
+        "Request",
+        item.id,
+        { source: lawyer?.kind ?? "self" },
+      );
       return item;
     });
   }
@@ -275,7 +358,7 @@ export class Requests {
           modificationReason: changeReason,
         },
       });
-      await notice(tx, current.lawyerId, key, "EDIT");
+      if (current.lawyerId) await notice(tx, current.lawyerId, key, "EDIT");
       await audit(tx, r, "CORRECT", "Request", key, { version });
       return current;
     });
@@ -312,7 +395,10 @@ export class Requests {
           visible: visible && policy.shareRemarks,
         },
       });
-      if (action !== "remark" || (visible && policy.shareRemarks))
+      if (
+        current.lawyerId &&
+        (action !== "remark" || (visible && policy.shareRemarks))
+      )
         await notice(tx, current.lawyerId, key, newStatus);
       await audit(tx, r, action.toUpperCase(), "Request", key, {
         previousStatus,

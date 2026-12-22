@@ -29,6 +29,7 @@ import {
   type Row,
 } from "./api";
 import { label } from "./admin";
+import { ClerkIntake } from "./intake";
 function states(): Record<string, string> {
   return {
     SUBMITTED: t("تم الإرسال", "Envoyée"),
@@ -274,6 +275,13 @@ function Detail({
   return (
     <Modal title={x.referenceNumber} close={close}>
       <Status v={x.status} />
+      {x.submittedById !== x.lawyerId && (
+        <p className="mt-3">
+          {t("سجّله أمين الضبط", "Saisie par le greffe")} ·{" "}
+          {name(x.requestHistoryrequest[0]?.actor)}
+          {!x.lawyerId && " · " + t("محامٍ دون حساب", "Avocat sans compte")}
+        </p>
+      )}
       <div className="fields">
         {[
           x.lawyerNameSnapshot,
@@ -287,6 +295,8 @@ function Detail({
           when(x.createdAt),
           x.reason,
           x.notes,
+          x.externalCountry,
+          x.externalBar,
         ].map(
           (v, i) =>
             v && (
@@ -305,6 +315,8 @@ function Detail({
                       t("الإرسال", "Envoi"),
                       t("السبب", "Motif"),
                       t("ملاحظات", "Notes"),
+                      t("البلد", "Pays"),
+                      t("منظمة المحامين", "Barreau"),
                     ][i]
                   }
                 </p>
@@ -498,6 +510,26 @@ export function Requests({
   return (
     <>
       <section className="panel">
+        {!admin && !reports && (
+          <ClerkIntake
+            catalog={c}
+            onSaved={(key) => {
+              update({
+                q: "",
+                lawyerId: null,
+                status: "",
+                courtId: "",
+                departmentId: "",
+                provinceId: "",
+                typeId: "",
+                by: "submission",
+                from: daily ? today() : "",
+                to: daily ? today() : "",
+              });
+              open(key);
+            }}
+          />
+        )}
         <div className="fields mt-0!">
           <label>
             {t("بحث", "Recherche")}

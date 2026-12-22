@@ -56,6 +56,7 @@ class Session extends Notifier<Data> {
   Data? get user => state['user'];
   void update(Data values) => state = {...state, ...values};
   Future<void> boot() async {
+    if (state['loading'] != true) update({'loading': true, 'error': null});
     if (kReleaseMode && !endpoint.startsWith('https://')) {
       state = {'error': 'HTTPS'};
       return;

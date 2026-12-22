@@ -49,6 +49,7 @@ const labels: Record<string, string> = {
   allowEdit: "السماح بالتعديل قبل الاستلام|Modification avant réception",
   allowCancel: "السماح بالإلغاء قبل الاستلام|Annulation avant réception",
   acknowledge: "استلام|Réception",
+  clerkIntake: "تسجيل طلب نيابة عن محامٍ|Saisie pour un avocat",
   forward: "إحالة|Transmission",
   process: "معالجة|Traitement",
   remark: "تعليق|Observation",
@@ -542,7 +543,7 @@ export function Configuration() {
         />
         <h3>{t("صلاحيات أمانة الضبط", "Droits du greffe")}</h3>
         <Fields
-          keys="acknowledge forward process remark shareRemarks"
+          keys="clerkIntake acknowledge forward process remark shareRemarks"
           x={x}
           set={set}
           c={c}

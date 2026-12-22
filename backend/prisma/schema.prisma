@@ -42,6 +42,7 @@ model User {
   clerkAssignmentclerk      ClerkAssignment[] @relation("ClerkAssignmentclerk")
   clerkAssignmentassignedBy ClerkAssignment[] @relation("ClerkAssignmentassignedBy")
   requestlawyer             Request[]         @relation("Requestlawyer")
+  submittedRequests         Request[]         @relation("SubmittedBy")
   requestHistoryactor       RequestHistory[]  @relation("RequestHistoryactor")
   requestRevisionmodifiedBy RequestRevision[] @relation("RequestRevisionmodifiedBy")
   notificationuser          Notification[]    @relation("Notificationuser")
@@ -170,8 +171,12 @@ model Request {
   createdAt                  DateTime             @default(now()) @db.Timestamptz
   updatedAt                  DateTime             @updatedAt @db.Timestamptz
   referenceNumber            String               @unique
-  lawyerId                   String               @db.Uuid
-  lawyer                     User                 @relation("Requestlawyer", fields: [lawyerId], references: [id], onDelete: Restrict)
+  lawyerId                   String?              @db.Uuid
+  lawyer                     User?                @relation("Requestlawyer", fields: [lawyerId], references: [id], onDelete: Restrict)
+  submittedById              String               @db.Uuid
+  submittedBy                User                 @relation("SubmittedBy", fields: [submittedById], references: [id], onDelete: Restrict)
+  externalCountry            String?
+  externalBar                String?
   departmentId               String               @db.Uuid
   department                 Department           @relation("Requestdepartment", fields: [departmentId], references: [id], onDelete: Restrict)
   typeId                     String               @db.Uuid
@@ -183,7 +188,7 @@ model Request {
   notes                      String?
   status                     Status               @default(SUBMITTED)
   lawyerNameSnapshot         String
-  lawyerRegistrationSnapshot String
+  lawyerRegistrationSnapshot String?
   version                    Int                  @default(1)
   idempotencyKey             String               @db.Uuid
   payloadHash                String
@@ -192,7 +197,7 @@ model Request {
   notificationrelatedRequest Notification[]       @relation("NotificationrelatedRequest")
   reportBatchRequestrequest  ReportBatchRequest[] @relation("ReportBatchRequestrequest")
 
-  @@unique([lawyerId, idempotencyKey])
+  @@unique([submittedById, idempotencyKey])
   @@index([lawyerId])
   @@index([departmentId])
   @@index([typeId])

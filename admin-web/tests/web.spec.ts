@@ -25,7 +25,15 @@ test("Arabic login, administration, filters, report and mobile navigation", asyn
   });
   try {
     await page.goto("/");
+    const options = await (
+      await page.request.get("/api/v1/auth/login-options")
+    ).json();
+    if (options.demoAdminUntil) {
+      await page.locator("[name=username]").fill("admin");
+      await expect(page.locator("[name=otp]")).toHaveCount(0);
+    }
     await page.locator("[name=username]").fill(username);
+    await expect(page.locator("[name=otp]")).toBeVisible();
     await page.screenshot({ path: "test-results/login.png" });
     await page.locator("[name=password]").fill(pass);
     await page.locator("[name=otp]").fill(new TOTP({ secret: otp }).generate());
@@ -107,6 +115,35 @@ test("clerk daily list, administrative route protection and scoped detail", asyn
     await page.keyboard.press("Escape");
     await expect(page.getByText("DEMO-1001", { exact: true })).toHaveCount(0);
     expect((await page.request.get("/api/v1/users")).status()).toBe(403);
+    const newRequest = page.getByRole("button", { name: "تسجيل طلب لمحامٍ" });
+    await newRequest.click();
+    const dialog = page.locator("dialog");
+    await dialog.locator("[name=fullName]").fill("محام تجريبي");
+    await dialog.locator("[name=country]").fill("Tunisie");
+    await dialog.locator("[name=courtId]").selectOption(department.courtId);
+    await dialog.locator("[name=departmentId]").selectOption(department.id);
+    await dialog.locator("[name=typeId]").selectOption({ index: 1 });
+    const code = "TEST-" + Date.now();
+    await dialog.locator("[name=caseNumber]").fill(code);
+    await dialog.locator("[name=concernedPersonName]").fill("اختبار");
+    await dialog.getByRole("button", { name: "مراجعة الطلب" }).click();
+    await expect(dialog).toContainText("Tunisie");
+    await dialog.getByRole("button", { name: "تأكيد التسجيل" }).click();
+    await expect(dialog.locator("h2")).toContainText("REQ-");
+    await expect(dialog).toContainText(code);
+    await expect(dialog).toContainText("محامٍ دون حساب");
+    await page.keyboard.press("Escape");
+    await newRequest.click();
+    await dialog.locator("[name=identity]").selectOption("registered");
+    await dialog.locator("[name=registrationNumber]").fill("demo-0");
+    await dialog.locator("[name=courtId]").selectOption(department.courtId);
+    await dialog.locator("[name=departmentId]").selectOption(department.id);
+    await dialog.locator("[name=typeId]").selectOption({ index: 1 });
+    await dialog.locator("[name=caseNumber]").fill(code + "-2");
+    await dialog.locator("[name=concernedPersonName]").fill("اختبار");
+    await dialog.getByRole("button", { name: "مراجعة الطلب" }).click();
+    await expect(dialog).toContainText("حساب مسجل");
+    await expect(dialog).toContainText("ليان");
   } finally {
     await db.clerkAssignment.deleteMany({ where: { clerkId: u.id } });
     await db.user.update({ where: { id: u.id }, data: { isActive: false } });

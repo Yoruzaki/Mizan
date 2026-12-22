@@ -36,6 +36,15 @@ const jwt = new JwtService({
   secret: process.env.JWT_SECRET,
   signOptions: { expiresIn: "10m", algorithm: "HS256" },
 });
+// Local demonstration only. The process flag is deliberately absent from env files.
+const trialEnds =
+  process.env.NODE_ENV === "development" &&
+  process.env.MIZAN_LOCAL_ADMIN_TRIAL === "1" &&
+  (process.env.BIND || "127.0.0.1") === "127.0.0.1" &&
+  process.env.ORIGIN === "http://localhost:5173" &&
+  new URL(process.env.DATABASE_URL!).hostname === "127.0.0.1"
+    ? Date.now() + 24 * 60 * 60 * 1000
+    : 0;
 const login = z.object({
   username: str.toLowerCase(),
   password: z.string().min(1).max(200),
@@ -95,6 +104,16 @@ const opts = {
 @Controller("auth")
 export class Auth {
   @roles("PUBLIC")
+  @Get("login-options")
+  options(@Req() r: Actor) {
+    return {
+      demoAdminUntil:
+        r.socket.remoteAddress === "127.0.0.1" && Date.now() < trialEnds
+          ? trialEnds
+          : null,
+    };
+  }
+  @roles("PUBLIC")
   @Throttle({ default: { limit: 12, ttl: 60000 } })
   @Post("login")
   async login(
@@ -132,7 +151,12 @@ export class Auth {
       : await password(b.password).then(() => false);
     if (!u?.isActive || !ok || b.mobile !== (u.role === "LAWYER"))
       return denied();
-    if (u.role === "ADMIN") {
+    const trial =
+      u.role === "ADMIN" &&
+      u.username === "admin" &&
+      r.socket.remoteAddress === "127.0.0.1" &&
+      Date.now() < trialEnds;
+    if (u.role === "ADMIN" && !trial) {
       if (!u.mfa || !b.otp) return denied();
       const otp = new TOTP({ secret: unseal(u.mfa) });
       const delta = otp.validate({ token: b.otp, window: 1 });
@@ -150,11 +174,14 @@ export class Auth {
         ).count
       )
         return denied();
-    } else if ((await settings()).maintenance) fail(503, "MAINTENANCE");
+    } else if (u.role !== "ADMIN" && (await settings()).maintenance)
+      fail(503, "MAINTENANCE");
     const sid = randomUUID(),
       token = secret() + secret(),
       expiresAt = new Date(
-        Date.now() + (b.remember ? 30 * 86400 : 28800) * 1000,
+        trial
+          ? trialEnds
+          : Date.now() + (b.remember ? 30 * 86400 : 28800) * 1000,
       );
     const user = await db.$transaction(async (tx) => {
       const data = await tx.user.update({
@@ -176,7 +203,7 @@ export class Auth {
           tokenHash: hash(token),
         },
       });
-      await audit(tx, r, "LOGIN", "User", u.id);
+      await audit(tx, r, "LOGIN", "User", u.id, { localTrial: trial });
       return data;
     });
     return this.issue(

@@ -107,6 +107,7 @@ export const policy = z
     maintenance: z.boolean().default(false),
     allowEdit: z.boolean().default(false),
     allowCancel: z.boolean().default(false),
+    clerkIntake: z.boolean().default(process.env.NODE_ENV==="development"),
     acknowledge: z.boolean().default(false),
     forward: z.boolean().default(false),
     process: z.boolean().default(false),

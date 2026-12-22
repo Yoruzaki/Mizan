@@ -17,11 +17,16 @@ Widget dropdown(
     decoration: InputDecoration(labelText: label),
     items: [
       for (final x in values.entries)
-        DropdownMenuItem(value: x.key, child: Text(x.value)),
+        DropdownMenuItem(
+          value: x.key,
+          child: Text(x.value, maxLines: 1, overflow: TextOverflow.ellipsis),
+        ),
     ],
-    onChanged: (v) {
-      if (v != null) change(v);
-    },
+    onChanged: values.isEmpty
+        ? null
+        : (v) {
+            if (v != null) change(v);
+          },
     validator: (v) => v == null ? tr('حقل مطلوب', 'Champ obligatoire') : null,
   ),
 );
@@ -41,25 +46,66 @@ Map<String, String> get fields => {
   'notes': tr('ملاحظات', 'Notes'),
   'changeReason': tr('سبب التعديل', 'Justification'),
 };
-Widget summary(Data x) => Column(
-  crossAxisAlignment: CrossAxisAlignment.start,
-  children: [
-    heading(name(x['type'])),
-    Text(x['lawyerNameSnapshot']),
-    for (final k in fields.keys)
-      if (x[k] != null && x[k] != '')
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          title: Text(fields[k]!),
-          subtitle: Text(
-            x[k] is Map
-                ? name(x[k])
-                : k == 'hearingDate'
-                ? x[k].substring(0, 10)
-                : x[k],
-          ),
+Widget requestHeading(Data type, String identity) {
+  final code = type['code'];
+  return Row(
+    children: [
+      Container(
+        width: 54,
+        height: 54,
+        padding: const EdgeInsets.all(9),
+        decoration: BoxDecoration(
+          color: code == 'REPORT' ? cream : blue,
+          borderRadius: BorderRadius.circular(16),
         ),
-  ],
+        child: code == 'REPORT' || code == 'PLEADING'
+            ? Image.asset(
+                "assets/brand/${code == 'REPORT' ? 'report' : 'pleading'}.png",
+                excludeFromSemantics: true,
+              )
+            : const Icon(Icons.description_outlined, color: gold),
+      ),
+      const SizedBox(width: 12),
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [heading(name(type)), caption(identity)],
+        ),
+      ),
+    ],
+  );
+}
+
+Widget summary(Data x) => paper(
+  Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      requestHeading(x['type'], x['lawyerNameSnapshot']),
+      for (final k in fields.keys)
+        if (x[k] != null && x[k] != '') ...[
+          const Divider(height: 24, color: line),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(flex: 4, child: caption(fields[k]!)),
+              const SizedBox(width: 12),
+              Expanded(
+                flex: 6,
+                child: Text(
+                  x[k] is Map
+                      ? name(x[k])
+                      : k == 'hearingDate'
+                      ? shortDate(x[k])
+                      : x[k],
+                  textAlign: TextAlign.end,
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ),
+            ],
+          ),
+        ],
+    ],
+  ),
 );
 
 class RequestForm extends ConsumerStatefulWidget {
@@ -78,7 +124,7 @@ class _RequestFormState extends ConsumerState<RequestForm> {
   String key = const Uuid().v4();
   String error = '';
   bool busy = false, review = false;
-  Data? receipt;
+  Data? receipt, submitted;
   @override
   void initState() {
     super.initState();
@@ -103,19 +149,46 @@ class _RequestFormState extends ConsumerState<RequestForm> {
     if (u == null) return const SizedBox();
     if (receipt != null) {
       final r = receipt!;
-      return ListView(
-        padding: const EdgeInsets.all(24),
-        children: [
-          const Icon(Icons.check_circle, size: 70, color: Color(0xff16835d)),
-          heading(tr('تم الحفظ بنجاح', 'Enregistrement confirmé')),
-          Text(r['referenceNumber']),
-          Text(stamp(r[old == null ? 'createdAt' : 'updatedAt'])),
-          Text(states[r['status']]!),
-          FilledButton(
-            onPressed: () => context.go("/request/${r['id']}"),
-            child: Text(tr('التفاصيل', 'Détails')),
+      return SingleChildScrollView(
+        padding: const EdgeInsets.all(20),
+        child: Reveal(
+          scale: .96,
+          child: paper(
+            Column(
+              children: [
+                gap,
+                const Reveal(
+                  scale: .6,
+                  child: Icon(
+                    Icons.check_circle_rounded,
+                    size: 74,
+                    color: success,
+                  ),
+                ),
+                gap,
+                heading(tr('تم الحفظ بنجاح', 'Enregistrement confirmé')),
+                gap,
+                SelectableText(
+                  r['referenceNumber'],
+                  textDirection: TextDirection.ltr,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 18,
+                    color: blue,
+                  ),
+                ),
+                caption(stamp(r[old == null ? 'createdAt' : 'updatedAt'])),
+                gap,
+                statusChip(r['status']),
+                const SizedBox(height: 28),
+                actionButton(
+                  tr('التفاصيل', 'Détails'),
+                  () => context.go("/request/${r['id']}"),
+                ),
+              ],
+            ),
           ),
-        ],
+        ),
       );
     }
     final type = (d['types'] as List)
@@ -143,148 +216,251 @@ class _RequestFormState extends ConsumerState<RequestForm> {
     };
     return Form(
       key: form,
-      child: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          if (review) ...[
-            heading(tr('تأكيد الطلب', 'Confirmer la demande')),
-            summary({
-              ...payload,
-              'type': type,
-              'department': dep,
-              'court': (d['courts'] as List).firstWhere(
-                (v) => v['id'] == court,
+      child: SingleChildScrollView(
+        key: ValueKey(review),
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        padding: const EdgeInsets.fromLTRB(18, 18, 18, 36),
+        child: Reveal(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: heading(
+                      review
+                          ? tr('تأكيد الطلب', 'Confirmer la demande')
+                          : tr('بيانات الطلب', 'Informations'),
+                    ),
+                  ),
+                  caption(
+                    review
+                        ? tr('الخطوة 2 من 2', 'Étape 2 sur 2')
+                        : tr('الخطوة 1 من 2', 'Étape 1 sur 2'),
+                  ),
+                ],
               ),
-              'province': (d['provinces'] as List).firstWhere(
-                (v) => v['id'] == province,
+              const SizedBox(height: 10),
+              TweenAnimationBuilder<double>(
+                tween: Tween(begin: review ? 0.5 : 0, end: review ? 1 : .5),
+                duration: Duration(milliseconds: motion(context) ? 420 : 0),
+                curve: Curves.easeOutCubic,
+                builder: (_, v, child) => LinearProgressIndicator(
+                  value: v,
+                  color: gold,
+                  backgroundColor: line,
+                  borderRadius: BorderRadius.circular(6),
+                ),
               ),
-              'lawyerNameSnapshot': name(u),
-            }),
-          ] else ...[
-            heading(name(type)),
-            Text("${name(u)} · ${u['profile']['registrationNumber']}"),
-            dropdown(
-              options(d['provinces']),
-              province,
-              fields['province']!,
-              (v) => setState(() {
-                province = v;
-                court = department = null;
-              }),
-            ),
-            dropdown(
-              options(
-                (d['courts'] as List).where((x) => x['provinceId'] == province),
+              gap,
+              if (review) ...[
+                summary({
+                  ...payload,
+                  'type': type,
+                  'department': dep,
+                  'court': (d['courts'] as List).firstWhere(
+                    (v) => v['id'] == court,
+                  ),
+                  'province': (d['provinces'] as List).firstWhere(
+                    (v) => v['id'] == province,
+                  ),
+                  'lawyerNameSnapshot': name(u),
+                }),
+              ] else ...[
+                paper(
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      requestHeading(
+                        type,
+                        "${name(u)} · ${u['profile']['registrationNumber']}",
+                      ),
+                      gap,
+                      dropdown(
+                        options(d['provinces']),
+                        province,
+                        fields['province']!,
+                        (v) => setState(() {
+                          province = v;
+                          court = department = null;
+                        }),
+                      ),
+                      dropdown(
+                        options(
+                          (d['courts'] as List).where(
+                            (x) => x['provinceId'] == province,
+                          ),
+                        ),
+                        court,
+                        fields['court']!,
+                        (v) => setState(() {
+                          court = v;
+                          department = null;
+                        }),
+                      ),
+                      dropdown(
+                        options(departments),
+                        department,
+                        fields['department']!,
+                        (v) => setState(() => department = v),
+                      ),
+                      if (dep?['deadline'] != null)
+                        Text(
+                          "${tr('آخر وقت', 'Heure limite')} ${dep['deadline']}",
+                        ),
+                    ],
+                  ),
+                ),
+                gap,
+                paper(
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      heading(tr('القضية', 'Affaire')),
+                      const SizedBox(height: 8),
+                      field(
+                        values,
+                        'caseNumber',
+                        fields['caseNumber']!,
+                        icon: Icons.tag_rounded,
+                        action: TextInputAction.next,
+                      ),
+                      field(
+                        values,
+                        'concernedPersonName',
+                        fields['concernedPersonName']!,
+                        icon: Icons.person_outline,
+                      ),
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(
+                          fields['hearingDate']! + (hearing ? ' *' : ''),
+                        ),
+                        subtitle: Text(
+                          values['hearingDate'] == null
+                              ? tr('اختر تاريخًا', 'Choisir une date')
+                              : shortDate(values['hearingDate']),
+                        ),
+                        leading: const Icon(Icons.event),
+                        onTap: () async {
+                          final v = await pickDate(context);
+                          if (mounted && v != null) {
+                            setState(() => values['hearingDate'] = v);
+                          }
+                        },
+                        trailing: values['hearingDate'] == null
+                            ? const Icon(Icons.expand_more)
+                            : IconButton(
+                                tooltip: tr('مسح التاريخ', 'Effacer la date'),
+                                icon: const Icon(Icons.close),
+                                onPressed: () => setState(
+                                  () => values['hearingDate'] = null,
+                                ),
+                              ),
+                      ),
+                      if (cfg['reason'] == true || cfg['requireReason'] == true)
+                        field(
+                          values,
+                          'reason',
+                          fields['reason']! +
+                              (cfg['requireReason'] == true
+                                  ? ''
+                                  : tr(' (اختياري)', ' (facultatif)')),
+                          required: cfg['requireReason'] == true,
+                        ),
+                      field(
+                        values,
+                        'notes',
+                        fields['notes']! +
+                            (cfg['requireNotes'] == true
+                                ? ''
+                                : tr(' (اختياري)', ' (facultatif)')),
+                        required: cfg['requireNotes'] == true,
+                        lines: 3,
+                      ),
+                      if (old != null)
+                        field(values, 'changeReason', fields['changeReason']!),
+                    ],
+                  ),
+                ),
+              ],
+              gap,
+              if (error.isNotEmpty) feedback(error),
+              actionButton(
+                review
+                    ? tr('تأكيد وإرسال', 'Confirmer et envoyer')
+                    : tr('مراجعة', 'Vérifier'),
+                busy
+                    ? null
+                    : () async {
+                        if (!review) {
+                          FocusScope.of(context).unfocus();
+                          if (!form.currentState!.validate()) {
+                            setState(
+                              () => error = tr(
+                                'يرجى إكمال الحقول المطلوبة',
+                                'Complétez les champs obligatoires.',
+                              ),
+                            );
+                            return;
+                          }
+                          if (hearing && values['hearingDate'] == null) {
+                            setState(
+                              () => error = tr(
+                                'يرجى تحديد تاريخ الجلسة',
+                                'Indiquez la date de l’audience.',
+                              ),
+                            );
+                            return;
+                          }
+                          setState(() {
+                            review = true;
+                            error = '';
+                          });
+                          return;
+                        }
+                        if (submitted != null &&
+                            !mapEquals(submitted, payload)) {
+                          key = const Uuid().v4();
+                        }
+                        submitted = payload;
+                        setState(() {
+                          busy = true;
+                          error = '';
+                        });
+                        try {
+                          final result = await ref
+                              .read(session.notifier)
+                              .api(
+                                old == null
+                                    ? 'requests'
+                                    : "requests/${old['id']}",
+                                body: payload,
+                                key: old == null ? key : null,
+                                patch: old != null,
+                              );
+                          if (mounted) setState(() => receipt = result as Data);
+                        } catch (e) {
+                          if (mounted) setState(() => error = errorText(e));
+                        } finally {
+                          if (mounted) setState(() => busy = false);
+                        }
+                      },
+                icon: review ? Icons.send_rounded : Icons.arrow_forward_rounded,
               ),
-              court,
-              fields['court']!,
-              (v) => setState(() {
-                court = v;
-                department = null;
-              }),
-            ),
-            dropdown(
-              options(departments),
-              department,
-              fields['department']!,
-              (v) => setState(() => department = v),
-            ),
-            if (dep?['deadline'] != null)
-              Text("${tr('آخر وقت', 'Heure limite')} ${dep['deadline']}"),
-            field(values, 'caseNumber', fields['caseNumber']!),
-            field(
-              values,
-              'concernedPersonName',
-              fields['concernedPersonName']!,
-            ),
-            ListTile(
-              title: Text(fields['hearingDate']! + (hearing ? ' *' : '')),
-              subtitle: Text(values['hearingDate'] ?? '—'),
-              leading: const Icon(Icons.event),
-              onTap: () async {
-                final v = await pickDate(context);
-                if (mounted && v != null) {
-                  setState(() => values['hearingDate'] = v);
-                }
-              },
-              trailing: IconButton(
-                icon: const Icon(Icons.close),
-                onPressed: () => setState(() => values['hearingDate'] = null),
-              ),
-            ),
-            if (cfg['reason'] == true || cfg['requireReason'] == true)
-              field(
-                values,
-                'reason',
-                fields['reason']!,
-                required: cfg['requireReason'] == true,
-              ),
-            field(
-              values,
-              'notes',
-              fields['notes']!,
-              required: cfg['requireNotes'] == true,
-              lines: 3,
-            ),
-            if (old != null)
-              field(values, 'changeReason', fields['changeReason']!),
-          ],
-          if (error.isNotEmpty)
-            Text(error, style: const TextStyle(color: Colors.red)),
-          const SizedBox(height: 12),
-          FilledButton(
-            onPressed: busy
-                ? null
-                : () async {
-                    if (!review) {
-                      if (!form.currentState!.validate()) return;
-                      if (hearing && values['hearingDate'] == null) {
-                        setState(() => error = fields['hearingDate']!);
-                        return;
-                      }
-                      setState(() {
-                        review = true;
-                        error = '';
-                      });
-                      return;
-                    }
-                    setState(() => busy = true);
-                    try {
-                      final result = await ref
-                          .read(session.notifier)
-                          .api(
-                            old == null ? 'requests' : "requests/${old['id']}",
-                            body: payload,
-                            key: old == null ? key : null,
-                            patch: old != null,
-                          );
-                      if (mounted) setState(() => receipt = result as Data);
-                    } catch (e) {
-                      if (mounted) setState(() => error = errorText(e));
-                    } finally {
-                      if (mounted) setState(() => busy = false);
-                    }
-                  },
-            child: Text(
-              busy
-                  ? '…'
-                  : review
-                  ? tr('تأكيد وإرسال', 'Confirmer et envoyer')
-                  : tr('مراجعة', 'Vérifier'),
-            ),
+              if (review)
+                TextButton(
+                  onPressed: busy
+                      ? null
+                      : () => setState(() {
+                          review = false;
+                          error = '';
+                        }),
+                  child: Text(tr('رجوع', 'Retour')),
+                ),
+            ],
           ),
-          if (review)
-            TextButton(
-              onPressed: busy
-                  ? null
-                  : () => setState(() {
-                      review = false;
-                      key = const Uuid().v4();
-                      error = '';
-                    }),
-              child: Text(tr('رجوع', 'Retour')),
-            ),
-        ],
+        ),
       ),
     );
   }
@@ -301,16 +477,26 @@ class Details extends ConsumerWidget {
       padding: const EdgeInsets.all(20),
       children: [
         heading(x['referenceNumber']),
-        Text("${stamp(x['createdAt'])} · ${states[x['status']]}"),
+        const SizedBox(height: 8),
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 10,
+          runSpacing: 6,
+          children: [caption(stamp(x['createdAt'])), statusChip(x['status'])],
+        ),
+        gap,
         summary({
           ...x,
           'court': x['department']['court'],
           'province': x['department']['court']['province'],
         }),
+        gap,
         heading(tr('مسار الطلب', 'Historique')),
         for (final h in x['requestHistoryrequest'])
           ListTile(
-            leading: const Icon(Icons.timeline, color: gold),
+            contentPadding: EdgeInsets.zero,
+            leading: iconBox(Icons.history, fg: ochre, bg: cream),
             title: Text(states[h['newStatus']]!),
             subtitle: Text(
               "${stamp(h['createdAt'])} ${h['remark'] ?? ''} ${h['changeReason'] ?? ''}",
@@ -318,17 +504,18 @@ class Details extends ConsumerWidget {
           ),
         for (final h in x['requestRevisionrequest'])
           ListTile(
-            leading: const Icon(Icons.edit),
+            contentPadding: EdgeInsets.zero,
+            leading: iconBox(Icons.edit_outlined),
             title: Text(h['modificationReason']),
             subtitle: Text(stamp(h['createdAt'])),
           ),
         if (x['status'] == 'SUBMITTED') ...[
-          if (p['allowEdit'])
+          if (p['allowEdit'] == true)
             FilledButton(
               onPressed: () => context.push("/form/${x['typeId']}", extra: x),
               child: Text(tr('تعديل', 'Modifier')),
             ),
-          if (p['allowCancel'])
+          if (p['allowCancel'] == true)
             TextButton(
               onPressed: () async {
                 String reason = '';
@@ -373,7 +560,7 @@ class Details extends ConsumerWidget {
               },
               child: Text(
                 tr('إلغاء الطلب', 'Annuler la demande'),
-                style: const TextStyle(color: Colors.red),
+                style: const TextStyle(color: red),
               ),
             ),
         ],

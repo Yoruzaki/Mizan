@@ -81,6 +81,57 @@ test("administration, isolation, processing, import and audit", async (t) => {
   await clerk.get("users", 403);
   await other.get("audit-logs", 403);
   await clerk.get("lawyers/excel", 403);
+  const guest = {
+    ...payload,
+    caseNumber: "0020/26",
+    lawyer: {
+      kind: "external",
+      fullName: "محام تجريبي",
+      country: "Tunisie",
+      bar: "Barreau fictif",
+    },
+  };
+  const token = randomUUID();
+  await blocked.submit(guest, token, 403);
+  await law.submit(guest, token, 400);
+  await clerk.submit({ ...guest, lawyerId: a.id }, token, 400);
+  const guestRequest = await clerk.submit(guest, token);
+  assert.equal(guestRequest.lawyerId, null);
+  assert.equal(guestRequest.submittedById, staff.id);
+  assert.equal(guestRequest.externalCountry, "Tunisie");
+  assert.equal((await clerk.submit(guest, token)).id, guestRequest.id);
+  await clerk.submit(guest, randomUUID(), 409);
+  const guestPath = "requests/" + guestRequest.id;
+  await law.get(guestPath, 404);
+  await blocked.get(guestPath, 404);
+  assert.equal((await admin.get(guestPath + "/history"))[0].actorId, staff.id);
+  await clerk.post(guestPath + "/acknowledge", { version: 1 });
+  const registrationNumber = "r" + a.username;
+  const lookup = { departmentId: d1, registrationNumber };
+  await blocked.post("requests/intake/lookup", lookup, 403);
+  const professional = await clerk.post("requests/intake/lookup", lookup);
+  const registered = await clerk.submit(
+    {
+      ...payload,
+      caseNumber: "0021/26",
+      lawyer: { kind: "registered", registrationNumber },
+    },
+    randomUUID(),
+  );
+  assert.equal(
+    (await law.get("requests/" + registered.id)).lawyerNameSnapshot,
+    professional.fullName,
+  );
+  await other.get("requests/" + registered.id, 404);
+  assert.ok(
+    (await law.get("notifications")).items.some(
+      (n) => n.relatedRequestId === registered.id,
+    ),
+  );
+  const settings = await admin.get("settings");
+  await admin.patch("settings", { ...settings, clerkIntake: false });
+  await clerk.submit(guest, token, 403);
+  await admin.patch("settings", settings);
   const edited = await law.submit(
     { ...payload, caseNumber: "0002/26" },
     randomUUID(),
@@ -135,6 +186,7 @@ test("administration, isolation, processing, import and audit", async (t) => {
     departmentIds: [d2],
   });
   await clerk.get(path, 404);
+  await clerk.submit(guest, token, 403);
   await admin.post("users/bulk", { ids: [a.id], isActive: false });
   await law.get("auth/me", 401);
   const file = new FormData(),

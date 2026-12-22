@@ -102,10 +102,29 @@ function Password({
   );
 }
 function Login({ done }: { done: (u: Row) => void }) {
+  const [trial, setTrial] = useState(false);
+  useEffect(() => {
+    let timeout: number | undefined;
+    let active = true;
+    api("auth/login-options")
+      .then(({ demoAdminUntil }) => {
+        const remaining = demoAdminUntil - Date.now();
+        if (active && remaining > 0) {
+          setTrial(true);
+          timeout = window.setTimeout(() => setTrial(false), remaining);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+      window.clearTimeout(timeout);
+    };
+  }, []);
   const [show, toggle] = useState(false),
     [error, set] = useState("");
   const {
     register,
+    watch,
     handleSubmit,
     formState: { isSubmitting },
   } = useForm({
@@ -168,20 +187,30 @@ function Login({ done }: { done: (u: Row) => void }) {
           </button>
         </div>
       </label>
-      <label>
-        {t("رمز التحقق", "Code de vérification")}{" "}
-        <small>{t("للمسؤولين فقط", "Administrateurs uniquement")}</small>
-        <div className="inputIcon">
-          <ShieldCheck />
-          <input
-            inputMode="numeric"
-            pattern="[0-9]{6}"
-            autoComplete="one-time-code"
-            placeholder="000000"
-            {...register("otp")}
-          />
-        </div>
-      </label>
+      {trial &&
+      ["", "admin"].includes(watch("username")?.trim().toLowerCase() || "") ? (
+        <p>
+          {t(
+            "تجربة محلية · يمكن الدخول إلى حساب admin بكلمة المرور فقط",
+            "Essai local · Mot de passe seul pour admin",
+          )}
+        </p>
+      ) : (
+        <label>
+          {t("رمز التحقق", "Code de vérification")}{" "}
+          <small>{t("للمسؤولين فقط", "Administrateurs uniquement")}</small>
+          <div className="inputIcon">
+            <ShieldCheck />
+            <input
+              inputMode="numeric"
+              pattern="[0-9]{6}"
+              autoComplete="one-time-code"
+              placeholder="000000"
+              {...register("otp")}
+            />
+          </div>
+        </label>
+      )}
       <label className="check">
         <input type="checkbox" {...register("remember")} />
         {t("تذكرني على هذا الجهاز", "Rester connecté")}

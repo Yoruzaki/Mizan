@@ -36,13 +36,18 @@ export async function api(
   body?: unknown,
   method = body ? "POST" : "GET",
   retry = true,
+  idempotencyKey?: string,
 ): Promise<any> {
   const form = body instanceof FormData;
   const res = await fetch("/api/v1/" + path, {
     method,
     headers: form
       ? headers
-      : { ...headers, "Content-Type": "application/json" },
+      : {
+          ...headers,
+          "Content-Type": "application/json",
+          ...(idempotencyKey && { "Idempotency-Key": idempotencyKey }),
+        },
     body: form ? body : JSON.stringify(body),
     signal: AbortSignal.timeout(180000),
   });
@@ -52,7 +57,8 @@ export async function api(
         method: "POST",
         headers,
       }).finally(() => (refreshing = undefined));
-      if ((await refreshing).ok) return api(path, body, method, false);
+      if ((await refreshing).ok)
+        return api(path, body, method, false, idempotencyKey);
     }
     window.dispatchEvent(new Event("expired"));
   }
