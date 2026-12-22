@@ -1,0 +1,27 @@
+name: mizan-production
+services:
+  api:
+    environment:
+      NODE_ENV: production
+      APPROVAL_ID: ${APPROVAL_ID:?record institutional approval}
+  gateway:
+    ports: !override ["80:80","443:443"]
+    volumes:
+      - ./infrastructure/tls.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./secrets/tls:/etc/nginx/tls:ro
+  backup:
+    build:
+      context: .
+      dockerfile: infrastructure/backup.Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db: {condition: service_healthy}
+    environment:
+      PGHOST: db
+      PGDATABASE: legal
+      PGUSER: mizan
+      PGPASSWORD: ${APP_PASSWORD}
+      BACKUP_KEY: ${BACKUP_KEY:?required}
+      BACKUP_DAYS: ${BACKUP_DAYS:?approved retention required}
+    volumes: ["./secrets/backups:/backups"]
+    networks: [storage]

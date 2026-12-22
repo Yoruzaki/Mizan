@@ -1,0 +1,419 @@
+import React, { useState, useEffect } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  BrowserRouter,
+  Routes,
+  Route,
+  NavLink,
+  Navigate,
+  useLocation,
+} from "react-router-dom";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
+import {
+  Scale,
+  LayoutDashboard,
+  BriefcaseBusiness,
+  Users,
+  ShieldCheck,
+  MapPin,
+  Landmark,
+  Network,
+  Files,
+  Tags,
+  FileUp,
+  ChartColumn,
+  History,
+  Settings,
+  LogOut,
+  Languages,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Menu,
+  ArrowLeft,
+  CalendarDays,
+  UserRound,
+  LockKeyhole,
+} from "lucide-react";
+import { cache, api, language, t, name, notify, type Row, Modal } from "./api";
+import { Button } from "./components/ui/button";
+import { Directory, Imports, Configuration, Audit } from "./admin";
+import { Overview, Requests } from "./work";
+import "@fontsource-variable/cairo";
+import "@fontsource-variable/inter";
+import "./style.css";
+language(localStorage.lang || "ar");
+function Brand() {
+  return (
+    <div className="brand">
+      <Scale size={37} strokeWidth={1.6} />
+      <strong>{t("ميزان", "Mizan")}</strong>
+    </div>
+  );
+}
+function Password({
+  done,
+  forced = false,
+}: {
+  done: (u: Row) => void;
+  forced?: boolean;
+}) {
+  return (
+    <form
+      className="grid gap-4"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        try {
+          done(
+            await api(
+              "auth/change-password",
+              Object.fromEntries(new FormData(e.currentTarget)),
+            ),
+          );
+        } catch (e) {
+          alert(String(e));
+        }
+      }}
+    >
+      {forced && (
+        <p>
+          {t(
+            "يجب تغيير كلمة المرور المؤقتة",
+            "Remplacez votre mot de passe temporaire",
+          )}
+        </p>
+      )}
+      <label>
+        {t("كلمة المرور الحالية", "Mot de passe actuel")}
+        <input required type="password" name="current" />
+      </label>
+      <label>
+        {t(
+          "كلمة المرور الجديدة (12 حرفا على الأقل)",
+          "Nouveau mot de passe (12 caractères minimum)",
+        )}
+        <input required minLength={12} type="password" name="next" />
+      </label>
+      <Button>{t("حفظ", "Enregistrer")}</Button>
+    </form>
+  );
+}
+function Login({ done }: { done: (u: Row) => void }) {
+  const [show, toggle] = useState(false),
+    [error, set] = useState("");
+  const {
+    register,
+    handleSubmit,
+    formState: { isSubmitting },
+  } = useForm({
+    resolver: zodResolver(
+      z.object({
+        username: z.string().min(1),
+        password: z.string().min(1),
+        otp: z.string().optional(),
+        remember: z.boolean(),
+      }),
+    ),
+  });
+  return (
+    <form
+      className="loginform"
+      onSubmit={handleSubmit(async (b) => {
+        try {
+          done((await api("auth/login", b)).user);
+        } catch (e) {
+          set((e as Error).message);
+        }
+      })}
+    >
+      <h1>{t("تسجيل الدخول", "Connexion")}</h1>
+      <p>
+        {t(
+          "أدخل بيانات حسابك للوصول إلى لوحة التحكم.",
+          "Accédez à votre espace de gestion.",
+        )}
+      </p>
+      <label>
+        {t("اسم المستخدم", "Nom d’utilisateur")}
+        <div className="inputIcon">
+          <UserRound />
+          <input
+            required
+            autoComplete="username"
+            placeholder={t("أدخل اسم المستخدم", "Votre identifiant")}
+            {...register("username")}
+          />
+        </div>
+      </label>
+      <label>
+        {t("كلمة المرور", "Mot de passe")}
+        <div className="inputIcon">
+          <LockKeyhole />
+          <input
+            required
+            autoComplete="current-password"
+            placeholder={t("أدخل كلمة المرور", "Votre mot de passe")}
+            type={show ? "text" : "password"}
+            {...register("password")}
+          />
+          <button
+            type="button"
+            aria-label={t("إظهار أو إخفاء", "Afficher ou masquer")}
+            onClick={() => toggle(!show)}
+          >
+            {show ? <EyeOff /> : <Eye />}
+          </button>
+        </div>
+      </label>
+      <label>
+        {t("رمز التحقق", "Code de vérification")}{" "}
+        <small>{t("للمسؤولين فقط", "Administrateurs uniquement")}</small>
+        <div className="inputIcon">
+          <ShieldCheck />
+          <input
+            inputMode="numeric"
+            pattern="[0-9]{6}"
+            autoComplete="one-time-code"
+            placeholder="000000"
+            {...register("otp")}
+          />
+        </div>
+      </label>
+      <label className="check">
+        <input type="checkbox" {...register("remember")} />
+        {t("تذكرني على هذا الجهاز", "Rester connecté")}
+      </label>
+      {error && <p role="alert">{error}</p>}
+      <Button className="w-full py-3.5 text-base" disabled={isSubmitting}>
+        {isSubmitting ? "…" : t("دخول", "Se connecter")}
+        <ArrowLeft className="ltr:rotate-180" size={18} />
+      </Button>
+    </form>
+  );
+}
+function App() {
+  const [user, set] = useState<Row | null | undefined>(),
+    [lang, update] = useState(document.documentElement.lang),
+    [open, menu] = useState(false),
+    [modal, setModal] = useState(false),
+    [toast, msg] = useState("");
+  const location = useLocation();
+  function accept(u: Row) {
+    language(u.lang);
+    update(u.lang);
+    set(u);
+    setModal(false);
+  }
+  function exit() {
+    cache.clear();
+    set(null);
+    setModal(false);
+  }
+  useEffect(() => {
+    api("auth/me").then(accept).catch(exit);
+    const show = (e: Event) => msg((e as CustomEvent).detail);
+    window.addEventListener("toast", show);
+    window.addEventListener("expired", exit);
+    return () => {
+      window.removeEventListener("toast", show);
+      window.removeEventListener("expired", exit);
+    };
+  }, []);
+  useEffect(() => {
+    const timer = setTimeout(() => msg(""), 4000);
+    return () => clearTimeout(timer);
+  }, [toast]);
+  const switcher = (
+    <button
+      className="lang"
+      onClick={async () => {
+        const l = lang === "ar" ? "fr" : "ar";
+        if (user && !user.mustChangePassword)
+          await api("users/me", { lang: l }, "PATCH");
+        language(l);
+        update(l);
+      }}
+    >
+      <Languages size={18} />
+      {t("Français", "العربية")}
+    </button>
+  );
+  async function logout(all = false) {
+    await api("auth/logout", { all });
+    exit();
+  }
+  if (user === undefined) return <div className="loading" />;
+  if (!user || user.mustChangePassword)
+    return (
+      <main className="welcome">
+        <section className="art">
+          <Brand />
+          <div>
+            <span> {t("ولاية خنشلة", "Wilaya de Khenchela")} </span>
+            <h1>{t("منصة إدارة الطلبات", "Gestion des demandes")}</h1>
+            <p>
+              {t(
+                "فضاء الإدارة وأمانة الضبط",
+                "Espace administration et greffe",
+              )}
+            </p>
+          </div>
+          <img src="/court.svg" alt="" />
+        </section>
+        <section className="entry">
+          {switcher}
+          <div>
+            {user ? (
+              <>
+                <Password forced done={accept} />
+                <button onClick={() => logout()}>{t("خروج", "Quitter")}</button>
+              </>
+            ) : (
+              <Login done={accept} />
+            )}
+          </div>
+        </section>
+      </main>
+    );
+  const admin = user.role === "ADMIN",
+    root = admin ? "/admin" : "/clerk";
+  const entries: [string, string, typeof Scale, React.ReactNode][] = [
+    [
+      "overview",
+      t("نظرة عامة", "Vue générale"),
+      LayoutDashboard,
+      <Overview admin={admin} />,
+    ],
+    ...(admin
+      ? [
+          ["lawyers", t("المحامون", "Avocats"), BriefcaseBusiness],
+          ["clerks", t("أمناء الضبط", "Greffiers"), Users],
+          ["admins", t("المسؤولون", "Administrateurs"), ShieldCheck],
+          ["provinces", t("الولايات", "Wilayas"), MapPin],
+          ["courts", t("المحاكم", "Tribunaux"), Landmark],
+          ["departments", t("الأقسام", "Sections"), Network],
+        ].map(
+          ([k, l, i]) =>
+            [
+              k,
+              l,
+              i,
+              <Directory key={String(k)} kind={String(k)} />,
+            ] as (typeof entries)[number],
+        )
+      : [
+          [
+            "daily",
+            t("طلبات اليوم", "Journée"),
+            CalendarDays,
+            <Requests daily />,
+          ] as (typeof entries)[number],
+        ]),
+    ["requests", t("الطلبات", "Demandes"), Files, <Requests />],
+    ...(admin
+      ? ([
+          [
+            "request-types",
+            t("أنواع الطلبات", "Types de demande"),
+            Tags,
+            <Directory kind="request-types" />,
+          ],
+          ["import", t("استيراد البيانات", "Importation"), FileUp, <Imports />],
+        ] as typeof entries)
+      : []),
+    ["reports", t("التقارير", "Rapports"), ChartColumn, <Requests reports />],
+    ...(admin
+      ? ([
+          ["audit", t("سجل النشاط", "Journal"), History, <Audit />],
+          [
+            "settings",
+            t("الإعدادات", "Paramètres"),
+            Settings,
+            <Configuration />,
+          ],
+        ] as typeof entries)
+      : []),
+  ];
+  return (
+    <div className={admin ? "shell" : "shell clerk"}>
+      {open && (
+        <button className="shade" aria-label="×" onClick={() => menu(false)} />
+      )}
+      <aside className={open ? "open" : ""}>
+        <Brand />
+        <small>
+          {admin ? t("الإدارة", "Administration") : t("أمانة الضبط", "Greffe")}
+        </small>
+        <nav>
+          {entries.map(([k, l, I]) => (
+            <NavLink onClick={() => menu(false)} key={k} to={root + "/" + k}>
+              <I />
+              {l}
+            </NavLink>
+          ))}
+        </nav>
+        <button onClick={() => logout()}>
+          <LogOut />
+          {t("تسجيل الخروج", "Déconnexion")}
+        </button>
+      </aside>
+      <main>
+        <header>
+          <button className="hamb" onClick={() => menu(true)}>
+            <Menu />
+          </button>
+          <h2>
+            {entries.find((x) => location.pathname.endsWith("/" + x[0]))?.[1]}
+          </h2>
+          {switcher}
+          <button className="account" onClick={() => setModal(true)}>
+            <KeyRound size={18} />
+            {name(user)}
+          </button>
+        </header>
+        <section className="content">
+          <Routes>
+            {entries.map(([k, , , el]) => (
+              <Route
+                key={k}
+                path={root + "/" + k}
+                element={<React.Fragment key={k}>{el}</React.Fragment>}
+              />
+            ))}
+            <Route
+              path="*"
+              element={<Navigate replace to={root + "/overview"} />}
+            />
+          </Routes>
+        </section>
+      </main>
+      {modal && (
+        <Modal title={name(user)} close={() => setModal(false)}>
+          <Password done={accept} />
+          <Button
+            variant="outline"
+            className="mt-6"
+            onClick={() => logout(true)}
+          >
+            {t("خروج من جميع الأجهزة", "Déconnexion globale")}
+          </Button>
+        </Modal>
+      )}
+      {toast && (
+        <div className="toast" role="status">
+          {toast}
+        </div>
+      )}
+    </div>
+  );
+}
+createRoot(document.getElementById("root")!).render(
+  <QueryClientProvider client={cache}>
+    <BrowserRouter>
+      <App />
+    </BrowserRouter>
+  </QueryClientProvider>,
+);

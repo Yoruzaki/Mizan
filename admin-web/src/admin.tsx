@@ -1,0 +1,753 @@
+import { useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { Plus, Pencil, KeyRound, Download } from "lucide-react";
+import { Button as B } from "./components/ui/button";
+import {
+  useData,
+  api,
+  t,
+  name,
+  notify,
+  cache,
+  when,
+  params,
+  save,
+  Pages,
+  Empty,
+  Modal,
+  Options,
+  useCatalog,
+  type Row,
+} from "./api";
+const role: Record<string, string> = {
+  lawyers: "LAWYER",
+  admins: "ADMIN",
+  clerks: "CLERK",
+};
+const labels: Record<string, string> = {
+  firstName: "الاسم|Prénom",
+  lastName: "اللقب|Nom",
+  firstNameFr: "الاسم بالفرنسية|Prénom français",
+  lastNameFr: "اللقب بالفرنسية|Nom français",
+  username: "اسم المستخدم|Identifiant",
+  registrationNumber: "رقم التسجيل|Matricule",
+  phone: "الهاتف|Téléphone",
+  email: "البريد الإلكتروني|Courriel",
+  code: "الرمز|Code",
+  nameAr: "التسمية بالعربية|Nom arabe",
+  nameFr: "التسمية بالفرنسية|Nom français",
+  provinceId: "الولاية|Wilaya",
+  courtId: "المحكمة|Tribunal",
+  address: "العنوان|Adresse",
+  deadline: "آخر وقت للإرسال|Heure limite",
+  hearingRequired: "تاريخ الجلسة إلزامي|Audience obligatoire",
+  requireHearing: "تاريخ الجلسة إلزامي|Audience obligatoire",
+  reason: "إظهار السبب|Afficher le motif",
+  requireReason: "السبب إلزامي|Motif obligatoire",
+  requireNotes: "ملاحظات إلزامية|Notes obligatoires",
+  isActive: "نشط|Actif",
+  allowEdit: "السماح بالتعديل قبل الاستلام|Modification avant réception",
+  allowCancel: "السماح بالإلغاء قبل الاستلام|Annulation avant réception",
+  acknowledge: "استلام|Réception",
+  forward: "إحالة|Transmission",
+  process: "معالجة|Traitement",
+  remark: "تعليق|Observation",
+  shareRemarks: "إظهار التعليقات للمحامي|Partager avec les avocats",
+  maintenance: "وضع الصيانة|Maintenance",
+  orgAr: "المؤسسة بالعربية|Organisme arabe",
+  orgFr: "المؤسسة بالفرنسية|Organisme français",
+  support: "الدعم|Assistance",
+  defaultProvince: "الولاية الافتراضية|Wilaya par défaut",
+  retentionDays: "أيام الاحتفاظ للمراجعة|Durée de conservation (jours)",
+  landscape: "عرض أفقي|Paysage",
+  signature: "التوقيع|Signature",
+  number: "الرقم|N°",
+  reference: "المرجع|Référence",
+  case: "القضية|Affaire",
+  lawyer: "المحامي|Avocat",
+  person: "المعني|Personne",
+  type: "النوع|Type",
+  hearing: "الجلسة|Audience",
+  court: "المحكمة|Tribunal",
+  department: "القسم|Section",
+  valid: "صالح|Valide",
+  duplicate: "مكرر|Doublon",
+  invalid: "غير صالح|Invalide",
+  existing: "موجود|Existant",
+};
+export function label(k: string) {
+  const [ar, fr] = (labels[k] || k).split("|");
+  return t(ar, fr || ar);
+}
+function Fields({
+  keys,
+  x,
+  set,
+  c,
+}: {
+  keys: string;
+  x: Row;
+  set: (x: Row) => void;
+  c: Record<string, Row[]>;
+}) {
+  return (
+    <div className="fields">
+      {keys.split(" ").map((k) => {
+        const list = ["provinceId", "defaultProvince"].includes(k)
+          ? c.provinces
+          : k === "courtId"
+            ? c.courts
+            : null;
+        const change = (v: unknown) => set({ ...x, [k]: v });
+        const required =
+          "firstName lastName username registrationNumber code nameAr nameFr courtId orgAr orgFr"
+            .split(" ")
+            .includes(k);
+        if (list)
+          return (
+            <label key={k}>
+              {label(k)}
+              <select
+                required={required || (k === "provinceId" && !x.role)}
+                value={x[k] || ""}
+                onChange={(e) => change(e.target.value || null)}
+              >
+                <option value="">—</option>
+                <Options rows={list} />
+              </select>
+            </label>
+          );
+        if (
+          typeof x[k] === "boolean" ||
+          [
+            "hearingRequired",
+            "requireHearing",
+            "reason",
+            "requireReason",
+            "requireNotes",
+          ].includes(k)
+        )
+          return (
+            <label className="check" key={k}>
+              <input
+                type="checkbox"
+                checked={!!x[k]}
+                onChange={(e) => change(e.target.checked)}
+              />
+              {label(k)}
+            </label>
+          );
+        return (
+          <label key={k}>
+            {label(k)}
+            <input
+              required={required}
+              type={
+                k === "email"
+                  ? "email"
+                  : k === "deadline"
+                    ? "time"
+                    : k === "retentionDays"
+                      ? "number"
+                      : "text"
+              }
+              min={1}
+              value={x[k] ?? ""}
+              onChange={(e) =>
+                change(
+                  k === "retentionDays"
+                    ? Number(e.target.value) || null
+                    : e.target.value || null,
+                )
+              }
+            />
+          </label>
+        );
+      })}
+    </div>
+  );
+}
+function toggle(ids: string[], k: string) {
+  return ids.includes(k) ? ids.filter((i) => i !== k) : [...ids, k];
+}
+const confirmAction = () =>
+  confirm(t("هل تؤكد العملية؟", "Confirmer cette opération ?"));
+const saved = () => {
+  cache.invalidateQueries();
+  notify(t("تم الحفظ", "Enregistré"));
+};
+export function Directory({ kind }: { kind: string }) {
+  const c = useCatalog(),
+    user = role[kind],
+    law = kind === "lawyers",
+    clerk = kind === "clerks",
+    dept = kind === "departments",
+    types = kind === "request-types",
+    path = user ? "users" : kind;
+  const [page, setPage] = useState(1),
+    [q, search] = useState(""),
+    [x, set] = useState<Row | null>(null),
+    [ids, select] = useState<string[]>([]),
+    [cred, show] = useState<Row>(),
+    [error, err] = useState(""),
+    [busy, wait] = useState(false);
+  const query = useData(
+    user ? "users?" + params({ page, q, role: user }) : path,
+  );
+  const rows: Row[] = user
+    ? query.data?.items || []
+    : (query.data || []).filter((v: Row) =>
+        JSON.stringify(v).toLowerCase().includes(q.toLowerCase()),
+      );
+  const keys = user
+    ? "username firstName lastName phone email " +
+      (law ? "registrationNumber firstNameFr lastNameFr provinceId " : "") +
+      "isActive"
+    : "code nameAr nameFr isActive" +
+      (dept
+        ? " courtId deadline hearingRequired"
+        : kind === "courts"
+          ? " provinceId address"
+          : types
+            ? " reason requireReason requireNotes requireHearing"
+            : "");
+  function edit(r: Row = {}) {
+    err("");
+    set({
+      isActive: true,
+      ...r.profile,
+      ...r.configuration,
+      ...r,
+      role: user,
+      departmentIds:
+        r.clerkAssignmentclerk?.map((v: Row) => v.departmentId) || [],
+      typeIds:
+        r.departmentRequestTypedepartment?.map((v: Row) => v.typeId) || [],
+    });
+  }
+  async function commit(url: string, data: Row, method = "POST") {
+    if (!confirmAction()) return;
+    wait(true);
+    try {
+      const response = await api(url, data, method);
+      if (response.temporary) show(response);
+      set(null);
+      select([]);
+      saved();
+    } catch (e) {
+      if (x) err(String(e));
+      else notify(String(e));
+    } finally {
+      wait(false);
+    }
+  }
+  const multi = dept ? "typeIds" : "departmentIds";
+  return (
+    <section className="panel">
+      <div className="bar">
+        <input
+          type="search"
+          placeholder={t("بحث…", "Rechercher…")}
+          value={q}
+          onChange={(e) => {
+            search(e.target.value);
+            setPage(1);
+            select([]);
+          }}
+        />
+        {law && (
+          <>
+            <B
+              variant="outline"
+              onClick={() =>
+                api("lawyers/excel?" + params({ q }))
+                  .then((b) => save(b, "avocats.xlsx"))
+                  .catch((e) => notify(e.message))
+              }
+            >
+              <Download />
+              Excel
+            </B>
+            <Link to="/admin/import">{t("استيراد", "Importer")}</Link>
+          </>
+        )}
+        <B onClick={() => edit()}>
+          <Plus />
+          {t("إضافة", "Ajouter")}
+        </B>
+      </div>
+      {ids.length > 0 && (
+        <div className="bar mt-4">
+          {ids.length}
+          {[true, false].map((v) => (
+            <B
+              key={String(v)}
+              disabled={busy}
+              variant="outline"
+              onClick={() => commit("users/bulk", { ids, isActive: v })}
+            >
+              {v ? t("تفعيل", "Activer") : t("تعطيل", "Désactiver")}
+            </B>
+          ))}
+        </div>
+      )}
+      {!rows.length ? (
+        <Empty query={query} />
+      ) : (
+        <div className="scroll">
+          <table>
+            <thead>
+              <tr>
+                {law && (
+                  <th>
+                    <input
+                      type="checkbox"
+                      aria-label="✓"
+                      checked={rows.every((u) => ids.includes(u.id))}
+                      onChange={() =>
+                        select(
+                          rows.every((u) => ids.includes(u.id))
+                            ? []
+                            : rows.map((x) => x.id),
+                        )
+                      }
+                    />
+                  </th>
+                )}
+                <th>{t("الاسم", "Nom")}</th>
+                <th>{label(user ? "username" : "code")}</th>
+                {law && <th>{label("registrationNumber")}</th>}
+                {user && <th>{label("phone")}</th>}
+                <th>{t("الحالة", "État")}</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((u) => (
+                <tr key={u.id}>
+                  {law && (
+                    <td>
+                      <input
+                        type="checkbox"
+                        aria-label={name(u)}
+                        checked={ids.includes(u.id)}
+                        onChange={() => select(toggle(ids, u.id))}
+                      />
+                    </td>
+                  )}
+                  <td>
+                    <b>{name(u)}</b>
+                    {dept && (
+                      <p>{name(c.courts.find((v) => v.id === u.courtId))}</p>
+                    )}
+                  </td>
+                  <td>{u.username || u.code}</td>
+                  {law && <td>{u.profile?.registrationNumber}</td>}
+                  {user && <td>{u.phone || "—"}</td>}
+                  <td>
+                    <span
+                      className={"pill " + (u.isActive ? "valid" : "invalid")}
+                    >
+                      {u.isActive ? label("isActive") : t("معطل", "Inactif")}
+                    </span>
+                  </td>
+                  <td>
+                    <div className="bar">
+                      <button
+                        aria-label={t("تعديل", "Modifier")}
+                        onClick={() => edit(u)}
+                      >
+                        <Pencil />
+                      </button>
+                      {user && (
+                        <>
+                          <button
+                            disabled={busy}
+                            title={t(
+                              "إعادة تعيين كلمة المرور",
+                              "Réinitialiser",
+                            )}
+                            onClick={() =>
+                              commit("users/" + u.id + "/reset", {})
+                            }
+                          >
+                            <KeyRound />
+                          </button>
+                          <Link
+                            to={
+                              law
+                                ? "/admin/requests?lawyerId=" + u.id
+                                : "/admin/audit?actorId=" + u.id
+                            }
+                          >
+                            {t("السجل", "Historique")}
+                          </Link>
+                        </>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {user && (
+        <Pages page={page} total={query.data?.total || 0} set={setPage} />
+      )}
+      {x && (
+        <Modal
+          title={x.id ? name(x) : t("إضافة", "Ajouter")}
+          close={() => set(null)}
+        >
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              commit(
+                path + (x.id ? "/" + x.id : ""),
+                {
+                  ...x,
+                  ...(types && {
+                    configuration: {
+                      reason: x.reason,
+                      requireReason: x.requireReason,
+                      requireNotes: x.requireNotes,
+                      requireHearing: x.requireHearing,
+                    },
+                  }),
+                },
+                x.id ? "PATCH" : "POST",
+              );
+            }}
+          >
+            {user && x.id && (
+              <p>
+                {t("تاريخ الإنشاء", "Création")} {when(x.createdAt)} ·{" "}
+                {t("آخر دخول", "Dernier accès")} {when(x.lastLoginAt)}
+              </p>
+            )}
+            <Fields keys={keys} x={x} set={set} c={c} />
+            {(dept || clerk) && (
+              <>
+                <h3>
+                  {dept
+                    ? t("أنواع الطلبات", "Types")
+                    : t("الأقسام", "Sections")}
+                </h3>
+                <div className="fields">
+                  {(dept ? c.types : c.departments).map((v) => (
+                    <label className="check" key={v.id}>
+                      <input
+                        type="checkbox"
+                        checked={x[multi].includes(v.id)}
+                        onChange={() =>
+                          set({ ...x, [multi]: toggle(x[multi], v.id) })
+                        }
+                      />
+                      {clerk &&
+                        name(c.courts.find((u) => u.id === v.courtId)) + " · "}
+                      {name(v)}
+                    </label>
+                  ))}
+                </div>
+              </>
+            )}
+            <p className="error">{error}</p>
+            <B disabled={busy}>{t("حفظ", "Enregistrer")}</B>
+          </form>
+        </Modal>
+      )}
+      {cred && (
+        <Modal
+          title={t("تظهر مرة واحدة فقط", "Affichage unique")}
+          close={() => show(undefined)}
+        >
+          <p>{t("كلمة مرور مؤقتة", "Mot de passe temporaire")}</p>
+          <code dir="ltr">{cred.temporary}</code>
+          {cred.otp && <p className="break-all">TOTP · {cred.otp}</p>}
+        </Modal>
+      )}
+    </section>
+  );
+}
+export function Audit() {
+  const [q] = useSearchParams(),
+    [page, set] = useState(1),
+    a = useData("audit-logs?" + params({ page, actorId: q.get("actorId") }));
+  return (
+    <section className="panel">
+      {a.data?.items.length ? (
+        <div className="scroll">
+          <table>
+            <thead>
+              <tr>
+                {[
+                  t("التاريخ", "Date"),
+                  t("الحساب", "Compte"),
+                  t("الإجراء", "Action"),
+                  t("المعرف", "Identifiant"),
+                ].map((s) => (
+                  <th key={s}>{s}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {a.data.items.map((x: Row) => (
+                <tr key={x.id}>
+                  <td>{when(x.createdAt)}</td>
+                  <td>{name(x.actor)}</td>
+                  <td>
+                    {x.action} · {x.entityType}
+                  </td>
+                  <td>{x.entityId || x.requestCorrelationId}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <Empty query={a} />
+      )}
+      <Pages page={page} set={set} total={a.data?.total || 0} />
+    </section>
+  );
+}
+export function Configuration() {
+  const c = useCatalog(),
+    s = useData("settings"),
+    [draft, set] = useState<Row>(),
+    x = draft || s.data;
+  if (!x) return <Empty query={s} />;
+  return (
+    <>
+      <form
+        className="panel"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (confirmAction())
+            try {
+              await api("settings", x, "PATCH");
+              saved();
+            } catch (e) {
+              notify(String(e));
+            }
+        }}
+      >
+        <h3>{t("المؤسسة والسياسات", "Institution et règles")}</h3>
+        <Fields
+          keys="orgAr orgFr support defaultProvince retentionDays maintenance allowCancel allowEdit"
+          x={x}
+          set={set}
+          c={c}
+        />
+        <h3>{t("صلاحيات أمانة الضبط", "Droits du greffe")}</h3>
+        <Fields
+          keys="acknowledge forward process remark shareRemarks"
+          x={x}
+          set={set}
+          c={c}
+        />
+        <h3>PDF</h3>
+        <input
+          type="file"
+          accept="image/png,image/jpeg"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (f) {
+              if (f.size > 70000) return notify("70 KB max");
+              const reader = new FileReader();
+              reader.onload = () => set({ ...x, logo: reader.result });
+              reader.readAsDataURL(f);
+            }
+          }}
+        />
+        {x.logo && (
+          <button type="button" onClick={() => set({ ...x, logo: null })}>
+            <img width="56" src={x.logo} />×
+          </button>
+        )}
+        <Fields keys="signature landscape" x={x} set={set} c={c} />
+        <div className="fields">
+          {"number reference case lawyer person type court department hearing remark"
+            .split(" ")
+            .map((k) => (
+              <label key={k} className="check">
+                <input
+                  type="checkbox"
+                  checked={x.columns.includes(k)}
+                  onChange={() => set({ ...x, columns: toggle(x.columns, k) })}
+                />
+                {label(k)}
+              </label>
+            ))}
+        </div>
+        <B>{t("حفظ", "Enregistrer")}</B>
+      </form>
+      <form
+        className="panel"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (confirmAction())
+            try {
+              await api(
+                "settings/announcement",
+                Object.fromEntries(new FormData(e.currentTarget)),
+              );
+              saved();
+            } catch (e) {
+              notify(String(e));
+            }
+        }}
+      >
+        <h3>{t("إعلان للجميع", "Annonce générale")}</h3>
+        <div className="fields">
+          <input required placeholder="العربية" name="ar" />
+          <input required placeholder="Français" name="fr" />
+        </div>
+        <B>{t("إرسال", "Envoyer")}</B>
+      </form>
+    </>
+  );
+}
+export function Imports() {
+  const url = "lawyers/import",
+    history = useData(url),
+    [file, pick] = useState<File>(),
+    [preview, set] = useState<Row>(),
+    [map, remap] = useState<Row>({}),
+    [skip, policy] = useState(false),
+    [busy, wait] = useState(false);
+  async function send(commit = false) {
+    if (!file || (commit && !confirmAction())) return;
+    const data = new FormData();
+    data.append("file", file);
+    data.append("mapping", JSON.stringify(map));
+    if (commit) {
+      data.append("confirm", preview!.digest);
+      data.append("policy", skip ? "skip" : "abort");
+    }
+    wait(true);
+    try {
+      const result = await api(url, data);
+      if (commit) {
+        save(new Blob([JSON.stringify(result, null, 2)]), "credentials.json");
+        set(undefined);
+        saved();
+      } else set(result);
+    } catch (e) {
+      notify(String(e));
+    } finally {
+      wait(false);
+    }
+  }
+  return (
+    <>
+      <div className="panel">
+        <div className="bar mb-5">
+          {t("تحميل نموذج", "Modèle")}
+          {["csv", "xlsx"].map((f) => (
+            <B
+              key={f}
+              variant="outline"
+              onClick={() =>
+                api(url + "/template?format=" + f).then((b) =>
+                  save(b, "import." + f),
+                )
+              }
+            >
+              {f}
+            </B>
+          ))}
+        </div>
+        <input
+          type="file"
+          accept=".csv,.xlsx"
+          onChange={(e) => {
+            pick(e.target.files?.[0]);
+            set(undefined);
+            remap({});
+          }}
+        />
+        <B className="mt-3" disabled={!file || busy} onClick={() => send()}>
+          {t("تحقق ومعاينة", "Vérifier")}
+        </B>
+        {preview && (
+          <>
+            <div className="fields">
+              {preview.fields.map((f: string) => (
+                <label key={f}>
+                  {f}
+                  <select
+                    value={map[f] || f}
+                    onChange={(e) => {
+                      remap({ ...map, [f]: e.target.value });
+                      set({ ...preview, digest: null });
+                    }}
+                  >
+                    <option value="">—</option>
+                    {preview.columns.map((k: string) => (
+                      <option key={k}>{k}</option>
+                    ))}
+                  </select>
+                </label>
+              ))}
+            </div>
+            <div className="scroll">
+              <table>
+                <tbody>
+                  {preview.preview.map((r: Row) => (
+                    <tr key={r.row}>
+                      <td>{r.row}</td>
+                      <td>{r.username}</td>
+                      <td>{r.registrationNumber}</td>
+                      <td>{name(r)}</td>
+                      <td>
+                        <span className={"pill " + r.status}>
+                          {label(r.status)}
+                        </span>{" "}
+                        {r.errors?.join(", ")}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={skip}
+                onChange={() => policy(!skip)}
+              />
+              {t("تخطي المكرر وغير الصالح", "Ignorer les doublons et erreurs")}
+            </label>
+            <p>
+              {t(
+                "احفظ ملف كلمات المرور المؤقتة بشكل آمن ثم أتلفه بعد التوزيع",
+                "Sécurisez puis détruisez le fichier de mots de passe après distribution.",
+              )}
+            </p>
+            <B disabled={busy || !preview.digest} onClick={() => send(true)}>
+              {busy ? "…" : t("تأكيد الاستيراد", "Confirmer")}
+            </B>
+          </>
+        )}
+      </div>
+      <section className="panel">
+        <h3>{t("سجل الاستيراد", "Historique")}</h3>
+        {history.data?.map((r: Row) => (
+          <details key={r.id}>
+            <summary>
+              {when(r.createdAt)} · {r.originalFilename} · {r.successfulRecords}
+              /{r.totalRecords}
+            </summary>
+            {r.report.rows.map((x: Row) => (
+              <p key={x.row}>
+                {x.row} · {label(x.status)} {x.errors?.join(", ")}
+              </p>
+            ))}
+          </details>
+        ))}
+      </section>
+    </>
+  );
+}

@@ -1,0 +1,354 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  LAWYER
+  CLERK
+}
+
+enum Status {
+  SUBMITTED
+  RECEIVED
+  FORWARDED
+  PROCESSED
+  CANCELLED
+}
+
+model User {
+  id                        String            @id @default(uuid()) @db.Uuid
+  createdAt                 DateTime          @default(now()) @db.Timestamptz
+  updatedAt                 DateTime          @updatedAt @db.Timestamptz
+  username                  String            @unique
+  passwordHash              String
+  role                      Role
+  firstName                 String
+  lastName                  String
+  phone                     String?
+  email                     String?
+  lang                      String            @default("ar")
+  isActive                  Boolean           @default(true)
+  mustChangePassword        Boolean           @default(true)
+  lastLoginAt               DateTime?         @db.Timestamptz
+  mfa                       String?
+  lastOtp                   BigInt?
+  profile                   LawyerProfile?
+  clerkAssignmentclerk      ClerkAssignment[] @relation("ClerkAssignmentclerk")
+  clerkAssignmentassignedBy ClerkAssignment[] @relation("ClerkAssignmentassignedBy")
+  requestlawyer             Request[]         @relation("Requestlawyer")
+  requestHistoryactor       RequestHistory[]  @relation("RequestHistoryactor")
+  requestRevisionmodifiedBy RequestRevision[] @relation("RequestRevisionmodifiedBy")
+  notificationuser          Notification[]    @relation("Notificationuser")
+  reportBatchgeneratedBy    ReportBatch[]     @relation("ReportBatchgeneratedBy")
+  auditLogactor             AuditLog[]        @relation("AuditLogactor")
+  importBatchimportedBy     ImportBatch[]     @relation("ImportBatchimportedBy")
+  refreshSessionuser        RefreshSession[]  @relation("RefreshSessionuser")
+
+  @@index([role, isActive])
+}
+
+model LawyerProfile {
+  id                 String    @id @default(uuid()) @db.Uuid
+  createdAt          DateTime  @default(now()) @db.Timestamptz
+  updatedAt          DateTime  @updatedAt @db.Timestamptz
+  userId             String    @unique @db.Uuid
+  user               User      @relation(fields: [userId], references: [id], onDelete: Restrict)
+  registrationNumber String    @unique
+  firstNameAr        String
+  lastNameAr         String
+  firstNameFr        String?
+  lastNameFr         String?
+  provinceId         String?   @db.Uuid
+  province           Province? @relation("LawyerProfileprovince", fields: [provinceId], references: [id], onDelete: Restrict)
+
+  @@index([userId])
+  @@index([provinceId])
+}
+
+model Province {
+  id        String   @id @default(uuid()) @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz
+  updatedAt DateTime @updatedAt @db.Timestamptz
+
+  code                  String          @unique
+  nameAr                String
+  nameFr                String
+  isActive              Boolean         @default(true)
+  lawyerProfileprovince LawyerProfile[] @relation("LawyerProfileprovince")
+  courtprovince         Court[]         @relation("Courtprovince")
+}
+
+model Court {
+  id              String       @id @default(uuid()) @db.Uuid
+  createdAt       DateTime     @default(now()) @db.Timestamptz
+  updatedAt       DateTime     @updatedAt @db.Timestamptz
+  provinceId      String       @db.Uuid
+  province        Province     @relation("Courtprovince", fields: [provinceId], references: [id], onDelete: Restrict)
+  address         String?
+  code            String       @unique
+  nameAr          String
+  nameFr          String
+  isActive        Boolean      @default(true)
+  departmentcourt Department[] @relation("Departmentcourt")
+
+  @@index([provinceId])
+}
+
+model Department {
+  id                              String                  @id @default(uuid()) @db.Uuid
+  createdAt                       DateTime                @default(now()) @db.Timestamptz
+  updatedAt                       DateTime                @updatedAt @db.Timestamptz
+  courtId                         String                  @db.Uuid
+  court                           Court                   @relation("Departmentcourt", fields: [courtId], references: [id], onDelete: Restrict)
+  hearingRequired                 Boolean                 @default(false)
+  deadline                        String?
+  code                            String                  @unique
+  nameAr                          String
+  nameFr                          String
+  isActive                        Boolean                 @default(true)
+  departmentRequestTypedepartment DepartmentRequestType[] @relation("DepartmentRequestTypedepartment")
+  clerkAssignmentdepartment       ClerkAssignment[]       @relation("ClerkAssignmentdepartment")
+  requestdepartment               Request[]               @relation("Requestdepartment")
+  reportBatchdepartment           ReportBatch[]           @relation("ReportBatchdepartment")
+
+  @@index([courtId])
+}
+
+model RequestType {
+  id                        String                  @id @default(uuid()) @db.Uuid
+  createdAt                 DateTime                @default(now()) @db.Timestamptz
+  updatedAt                 DateTime                @updatedAt @db.Timestamptz
+  configuration             Json                    @default("{}")
+  code                      String                  @unique
+  nameAr                    String
+  nameFr                    String
+  isActive                  Boolean                 @default(true)
+  departmentRequestTypetype DepartmentRequestType[] @relation("DepartmentRequestTypetype")
+  requesttype               Request[]               @relation("Requesttype")
+}
+
+model DepartmentRequestType {
+  id           String      @id @default(uuid()) @db.Uuid
+  createdAt    DateTime    @default(now()) @db.Timestamptz
+  updatedAt    DateTime    @updatedAt @db.Timestamptz
+  departmentId String      @db.Uuid
+  department   Department  @relation("DepartmentRequestTypedepartment", fields: [departmentId], references: [id], onDelete: Restrict)
+  typeId       String      @db.Uuid
+  type         RequestType @relation("DepartmentRequestTypetype", fields: [typeId], references: [id], onDelete: Restrict)
+  isActive     Boolean     @default(true)
+
+  @@unique([departmentId, typeId])
+  @@index([departmentId])
+  @@index([typeId])
+}
+
+model ClerkAssignment {
+  id           String     @id @default(uuid()) @db.Uuid
+  createdAt    DateTime   @default(now()) @db.Timestamptz
+  updatedAt    DateTime   @updatedAt @db.Timestamptz
+  clerkId      String     @db.Uuid
+  clerk        User       @relation("ClerkAssignmentclerk", fields: [clerkId], references: [id], onDelete: Restrict)
+  departmentId String     @db.Uuid
+  department   Department @relation("ClerkAssignmentdepartment", fields: [departmentId], references: [id], onDelete: Restrict)
+  assignedById String     @db.Uuid
+  assignedBy   User       @relation("ClerkAssignmentassignedBy", fields: [assignedById], references: [id], onDelete: Restrict)
+
+  @@unique([clerkId, departmentId])
+  @@index([clerkId])
+  @@index([departmentId])
+  @@index([assignedById])
+}
+
+model Request {
+  id                         String               @id @default(uuid()) @db.Uuid
+  createdAt                  DateTime             @default(now()) @db.Timestamptz
+  updatedAt                  DateTime             @updatedAt @db.Timestamptz
+  referenceNumber            String               @unique
+  lawyerId                   String               @db.Uuid
+  lawyer                     User                 @relation("Requestlawyer", fields: [lawyerId], references: [id], onDelete: Restrict)
+  departmentId               String               @db.Uuid
+  department                 Department           @relation("Requestdepartment", fields: [departmentId], references: [id], onDelete: Restrict)
+  typeId                     String               @db.Uuid
+  type                       RequestType          @relation("Requesttype", fields: [typeId], references: [id], onDelete: Restrict)
+  caseNumber                 String
+  concernedPersonName        String
+  hearingDate                DateTime?            @db.Date
+  reason                     String?
+  notes                      String?
+  status                     Status               @default(SUBMITTED)
+  lawyerNameSnapshot         String
+  lawyerRegistrationSnapshot String
+  version                    Int                  @default(1)
+  idempotencyKey             String               @db.Uuid
+  payloadHash                String
+  requestHistoryrequest      RequestHistory[]     @relation("RequestHistoryrequest")
+  requestRevisionrequest     RequestRevision[]    @relation("RequestRevisionrequest")
+  notificationrelatedRequest Notification[]       @relation("NotificationrelatedRequest")
+  reportBatchRequestrequest  ReportBatchRequest[] @relation("ReportBatchRequestrequest")
+
+  @@unique([lawyerId, idempotencyKey])
+  @@index([lawyerId])
+  @@index([departmentId])
+  @@index([typeId])
+  @@index([departmentId, createdAt])
+  @@index([lawyerId, createdAt])
+  @@index([status, createdAt])
+  @@index([createdAt])
+  @@index([hearingDate])
+  @@index([caseNumber])
+}
+
+model RequestHistory {
+  id             String   @id @default(uuid()) @db.Uuid
+  createdAt      DateTime @default(now()) @db.Timestamptz
+  updatedAt      DateTime @updatedAt @db.Timestamptz
+  requestId      String   @db.Uuid
+  request        Request  @relation("RequestHistoryrequest", fields: [requestId], references: [id], onDelete: Restrict)
+  actorId        String   @db.Uuid
+  actor          User     @relation("RequestHistoryactor", fields: [actorId], references: [id], onDelete: Restrict)
+  previousStatus Status?
+  newStatus      Status
+  changeReason   String?
+  remark         String?
+  visible        Boolean  @default(false)
+
+  @@index([requestId])
+  @@index([actorId])
+  @@index([requestId, createdAt])
+}
+
+model RequestRevision {
+  id                 String   @id @default(uuid()) @db.Uuid
+  createdAt          DateTime @default(now()) @db.Timestamptz
+  updatedAt          DateTime @updatedAt @db.Timestamptz
+  requestId          String   @db.Uuid
+  request            Request  @relation("RequestRevisionrequest", fields: [requestId], references: [id], onDelete: Restrict)
+  revisionNumber     Int
+  previousValues     Json
+  newValues          Json
+  modifiedById       String   @db.Uuid
+  modifiedBy         User     @relation("RequestRevisionmodifiedBy", fields: [modifiedById], references: [id], onDelete: Restrict)
+  modificationReason String
+
+  @@unique([requestId, revisionNumber])
+  @@index([requestId])
+  @@index([modifiedById])
+}
+
+model Notification {
+  id               String    @id @default(uuid()) @db.Uuid
+  createdAt        DateTime  @default(now()) @db.Timestamptz
+  updatedAt        DateTime  @updatedAt @db.Timestamptz
+  userId           String    @db.Uuid
+  user             User      @relation("Notificationuser", fields: [userId], references: [id], onDelete: Restrict)
+  title            String
+  message          String
+  notificationType String
+  relatedRequestId String?   @db.Uuid
+  relatedRequest   Request?  @relation("NotificationrelatedRequest", fields: [relatedRequestId], references: [id], onDelete: Restrict)
+  readAt           DateTime? @db.Timestamptz
+
+  @@index([userId])
+  @@index([relatedRequestId])
+  @@index([userId, createdAt])
+}
+
+model ReportBatch {
+  id                            String               @id @default(uuid()) @db.Uuid
+  createdAt                     DateTime             @default(now()) @db.Timestamptz
+  updatedAt                     DateTime             @updatedAt @db.Timestamptz
+  generatedById                 String               @db.Uuid
+  generatedBy                   User                 @relation("ReportBatchgeneratedBy", fields: [generatedById], references: [id], onDelete: Restrict)
+  departmentId                  String?              @db.Uuid
+  department                    Department?          @relation("ReportBatchdepartment", fields: [departmentId], references: [id], onDelete: Restrict)
+  filterParameters              Json
+  reportReference               String               @unique
+  reportBatchRequestreportBatch ReportBatchRequest[] @relation("ReportBatchRequestreportBatch")
+
+  @@index([generatedById])
+  @@index([departmentId])
+}
+
+model ReportBatchRequest {
+  id            String      @id @default(uuid()) @db.Uuid
+  createdAt     DateTime    @default(now()) @db.Timestamptz
+  updatedAt     DateTime    @updatedAt @db.Timestamptz
+  reportBatchId String      @db.Uuid
+  reportBatch   ReportBatch @relation("ReportBatchRequestreportBatch", fields: [reportBatchId], references: [id], onDelete: Restrict)
+  requestId     String      @db.Uuid
+  request       Request     @relation("ReportBatchRequestrequest", fields: [requestId], references: [id], onDelete: Restrict)
+
+  @@unique([reportBatchId, requestId])
+  @@index([reportBatchId])
+  @@index([requestId])
+}
+
+model AuditLog {
+  id                   String   @id @default(uuid()) @db.Uuid
+  createdAt            DateTime @default(now()) @db.Timestamptz
+  updatedAt            DateTime @updatedAt @db.Timestamptz
+  actorId              String?  @db.Uuid
+  actor                User?    @relation("AuditLogactor", fields: [actorId], references: [id], onDelete: Restrict)
+  action               String
+  entityType           String
+  entityId             String?
+  requestCorrelationId String
+  metadata             Json?
+
+  @@index([actorId])
+  @@index([actorId, createdAt])
+  @@index([createdAt])
+}
+
+model ImportBatch {
+  id                String   @id @default(uuid()) @db.Uuid
+  createdAt         DateTime @default(now()) @db.Timestamptz
+  updatedAt         DateTime @updatedAt @db.Timestamptz
+  importedById      String   @db.Uuid
+  importedBy        User     @relation("ImportBatchimportedBy", fields: [importedById], references: [id], onDelete: Restrict)
+  originalFilename  String
+  totalRecords      Int
+  successfulRecords Int
+  failedRecords     Int
+  report            Json
+
+  @@index([importedById])
+}
+
+model RefreshSession {
+  id        String    @id @default(uuid()) @db.Uuid
+  createdAt DateTime  @default(now()) @db.Timestamptz
+  updatedAt DateTime  @updatedAt @db.Timestamptz
+  userId    String    @db.Uuid
+  user      User      @relation("RefreshSessionuser", fields: [userId], references: [id], onDelete: Restrict)
+  tokenHash String    @unique
+  expiresAt DateTime  @db.Timestamptz
+  revokedAt DateTime? @db.Timestamptz
+  device    String
+
+  @@index([userId])
+  @@index([userId, revokedAt])
+}
+
+model SystemSetting {
+  id        String   @id @default(uuid()) @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz
+  updatedAt DateTime @updatedAt @db.Timestamptz
+  key       String   @unique
+  value     Json
+}
+
+model LoginAttempt {
+  id        String   @id @default(uuid()) @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz
+  updatedAt DateTime @updatedAt @db.Timestamptz
+  key       String   @unique
+  count     Int
+  until     DateTime @db.Timestamptz
+}

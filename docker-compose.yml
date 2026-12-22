@@ -1,0 +1,59 @@
+name: mizan-dev
+services:
+  db:
+    image: postgres:16-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?required}
+      POSTGRES_DB: legal
+      APP_PASSWORD: ${APP_PASSWORD:?required}
+      TZ: UTC
+    volumes:
+      - data:/var/lib/postgresql/data
+      - ./infrastructure/init.sh:/docker-entrypoint-initdb.d/init.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL","pg_isready -U postgres -d legal"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+    networks: [storage]
+  api:
+    build: ./backend
+    restart: unless-stopped
+    init: true
+    shm_size: 512mb
+    depends_on:
+      db: {condition: service_healthy}
+    environment:
+      DATABASE_URL: postgresql://mizan:${APP_PASSWORD}@db:5432/legal?connection_limit=12
+      JWT_SECRET: ${JWT_SECRET:?required}
+      MFA_KEY: ${MFA_KEY:?required}
+      NODE_ENV: development
+      ORIGIN: ${ORIGIN:?required}
+    command: ["sh","-ec","./node_modules/.bin/prisma migrate deploy && exec node dist/main.js"]
+    healthcheck:
+      test: ["CMD","node","-e","fetch('http://127.0.0.1:3100/api/v1/health').then(r=>process.exit(r.ok?0:1))"]
+      interval: 15s
+      timeout: 6s
+      retries: 8
+    networks: [storage,front]
+  web:
+    build: ./admin-web
+    restart: unless-stopped
+    networks: [front]
+  gateway:
+    image: nginx:stable-alpine
+    restart: unless-stopped
+    ports: ["127.0.0.1:8080:80"]
+    depends_on:
+      api: {condition: service_healthy}
+      web: {condition: service_started}
+    volumes:
+      - ./infrastructure/dev.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./infrastructure/proxy.inc:/etc/nginx/proxy.inc:ro
+    networks: [front]
+networks:
+  storage: {internal: true}
+  front: {}
+volumes:
+  data: {}
