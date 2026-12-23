@@ -10,6 +10,7 @@ class Screen extends ConsumerStatefulWidget {
 }
 
 class _ScreenState extends ConsumerState<Screen> {
+  static const notificationPageSize = 10;
   late final Session a;
   late Future<Data> future;
   final filters = <String, String>{};
@@ -34,7 +35,8 @@ class _ScreenState extends ConsumerState<Screen> {
         'list':
             'requests/me?${Uri(queryParameters: {...filters, 'page': '$page'}).query}',
       if (kind == 'details') 'item': 'requests/${widget.id}',
-      if (kind == 'alerts') 'list': 'notifications?page=$page',
+      if (kind == 'alerts')
+        'list': 'notifications?page=$page&limit=$notificationPageSize',
       if (kind == 'form' || kind == 'history' || kind == 'home') ...{
         'types': 'request-types',
         'departments': 'departments',
@@ -73,6 +75,18 @@ class _ScreenState extends ConsumerState<Screen> {
       } else {
         await reload();
       }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(errorText(e))));
+      }
+    }
+  }
+
+  Future<void> readAllNotifications() async {
+    try {
+      await a.api('notifications/read-all', body: {}, patch: true);
+      if (mounted) await reload();
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context)
@@ -201,6 +215,18 @@ class _ScreenState extends ConsumerState<Screen> {
                     )
                   : null,
               title: Text(title),
+              actions: k == 'alerts'
+                  ? [
+                      IconButton(
+                        tooltip: tr(
+                          'تعليم الكل كمقروء',
+                          'Tout marquer comme lu',
+                        ),
+                        icon: const Icon(Icons.done_all),
+                        onPressed: readAllNotifications,
+                      ),
+                    ]
+                  : null,
             ),
       bottomNavigationBar: idx < 0 ? null : Tabs(idx),
       body: FutureBuilder<Data>(
@@ -363,7 +389,8 @@ class _ScreenState extends ConsumerState<Screen> {
                         ),
                       ),
                     ),
-                  if (idx != 0 && total > 25)
+                  if (idx != 0 &&
+                      total > (k == 'alerts' ? notificationPageSize : 25))
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                       children: [
@@ -376,9 +403,16 @@ class _ScreenState extends ConsumerState<Screen> {
                               : null,
                           icon: const Icon(Icons.arrow_back),
                         ),
-                        Text('$page / ${(total / 25).ceil()}'),
+                        Text(
+                          '$page / ${(total / (k == 'alerts' ? notificationPageSize : 25)).ceil()}',
+                        ),
                         IconButton(
-                          onPressed: page * 25 < total
+                          onPressed:
+                              page *
+                                      (k == 'alerts'
+                                          ? notificationPageSize
+                                          : 25) <
+                                  total
                               ? () {
                                   page++;
                                   reload();

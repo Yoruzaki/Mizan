@@ -270,4 +270,66 @@ void main() {
     expect(read, isTrue);
     expect(find.text('REQ-DEMO'), findsOneWidget);
   });
+  testWidgets('notification pages and mark all read', (tester) async {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    container.read(session.notifier).update({'loading': false, 'user': lawyer});
+    final calls = <String>[];
+    var unread = 12;
+    container
+        .read(session.notifier)
+        .dio
+        .interceptors
+        .add(
+          InterceptorsWrapper(
+            onRequest: (options, handler) {
+              calls.add(options.path);
+              if (options.path == 'notifications/read-all') unread = 0;
+              final page =
+                  Uri.parse(options.path).queryParameters['page'] == '2'
+                  ? 2
+                  : 1;
+              final response = options.path.startsWith('notifications?')
+                  ? {
+                      'items': List.generate(
+                        page == 1 ? 10 : 2,
+                        (i) => {
+                          'id': 'n${(page - 1) * 10 + i}',
+                          'notificationType': 'ANNOUNCEMENT',
+                          'title': 'إشعار ${(page - 1) * 10 + i}',
+                          'message': 'Annonce',
+                          'createdAt': '2026-04-05T10:00:00Z',
+                          'readAt': unread == 0 ? '2026-04-05T10:00:00Z' : null,
+                        },
+                      ),
+                      'total': 12,
+                      'unread': unread,
+                    }
+                  : {'read': 12};
+              handler.resolve(
+                Response(requestOptions: options, data: response),
+              );
+            },
+          ),
+        );
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(home: Screen('alerts')),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(calls, contains('notifications?page=1&limit=10'));
+    expect(find.text('إشعار 0'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('1 / 2'), 500, scrollable: find.byType(Scrollable).first);
+    expect(find.text('1 / 2'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.arrow_forward));
+    await tester.pumpAndSettle();
+    expect(calls, contains('notifications?page=2&limit=10'));
+    expect(find.text('إشعار 10'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.done_all));
+    await tester.pumpAndSettle();
+    expect(calls, contains('notifications/read-all'));
+    expect(find.text('إشعار 10'), findsOneWidget);
+  });
 }

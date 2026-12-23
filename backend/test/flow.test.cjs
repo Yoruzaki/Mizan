@@ -165,6 +165,16 @@ test("administration, isolation, processing, import and audit", async (t) => {
       (n) => n.relatedRequestId === registered.id,
     ),
   );
+  const ownUnread = (await law.get("notifications?limit=1")).unread;
+  const otherUnread = (await other.get("notifications")).unread;
+  assert.ok(ownUnread > 0);
+  await other.patch("notifications/read-all", {});
+  assert.equal((await law.get("notifications?limit=1")).unread, ownUnread);
+  assert.equal((await other.get("notifications")).unread, 0);
+  assert.equal(otherUnread >= 0, true);
+  assert.equal((await law.patch("notifications/read-all", {})).read, ownUnread);
+  assert.equal((await law.get("notifications?limit=1")).unread, 0);
+  assert.equal((await law.patch("notifications/read-all", {})).read, 0);
   const settings = await admin.get("settings");
   await admin.patch("settings", { ...settings, clerkIntake: false });
   await clerk.submit(guest, token, 403);
