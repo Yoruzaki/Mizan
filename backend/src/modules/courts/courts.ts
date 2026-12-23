@@ -1,12 +1,12 @@
 import { Controller, Req, Get, Post, Patch, Param } from "@nestjs/common";
 import { z } from "zod";
-import { Actor, db, id, str, roles, audit, fail } from "../../core";
+import { Actor, db, id, str, roles, audit, fail, khenchelaId, provinceCode, createCourtIntake } from "../../core";
 const schema = z.object({
   code: str,
   nameAr: str,
   nameFr: str,
   isActive: z.boolean().default(true),
-  provinceId: id,
+  provinceId: id.optional(),
   address: str.nullish(),
 });
 @Controller("courts")
@@ -16,12 +16,11 @@ export class Courts {
       clerkAssignmentdepartment: { some: { clerkId: r.user.id } },
     };
     return db.court.findMany({
-      where:
-        r.user.role === "ADMIN"
-          ? {}
-          : r.user.role === "CLERK"
-            ? { departmentcourt: { some: assigned } }
-            : { isActive: true, province: { isActive: true } },
+      where: {
+        province: {code: provinceCode, isActive: true},
+        ...(r.user.role === "CLERK" && {departmentcourt: {some: assigned}}),
+        ...(r.user.role === "LAWYER" && {isActive: true}),
+      },
       orderBy: { code: "asc" },
     });
   }
@@ -32,20 +31,16 @@ export class Courts {
     return this.save(r, id.parse(key));
   }
   save(r: Actor, key?: string) {
-    const data = schema.parse(r.body);
+    const input = schema.parse(r.body);
     return db.$transaction(async (tx) => {
-      if (key) {
-        const old = await tx.court.findUniqueOrThrow({ where: { id: key } });
-        if (
-          old.provinceId !== data.provinceId &&
-          (await tx.request.count({ where: { department: { courtId: key } } }))
-        )
-          fail(409);
-      }
+      const provinceId = await khenchelaId(tx);
+      if (input.provinceId && input.provinceId !== provinceId) fail(400);
+      const data = {...input, provinceId};
       const row = key
-        ? await tx.court.update({ where: { id: key }, data })
+        ? await tx.court.update({ where: { id: key, provinceId }, data })
         : await tx.court.create({ data });
 
+      if (!key) await createCourtIntake(tx, row.id);
       await audit(tx, r, key ? "UPDATE" : "CREATE", "Court", row.id, {
         active: data.isActive,
       });

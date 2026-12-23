@@ -112,17 +112,7 @@ export class Reports {
       "court",
       "department",
     ];
-    const cols = format === "excel" ? keys : [...new Set(p.columns)];
-    if (
-      new Set(rows.map((x) => x.department.courtId)).size > 1 &&
-      !cols.includes("court")
-    )
-      cols.push("court");
-    if (
-      new Set(rows.map((x) => x.departmentId)).size > 1 &&
-      !cols.includes("department")
-    )
-      cols.push("department");
+    const cols = format === "excel" ? keys.filter(k => k !== "department") : ["case", "lawyer", "person"];
     const dateLabel =
       q.from || q.to
         ? [q.from || "…", q.to || "…"].join(" — ")
@@ -179,7 +169,7 @@ export class Reports {
         const courts = [
           ...new Set(
             rows.map(
-              (x) => name(x.department.court) + " · " + name(x.department),
+              (x) => name(x.department.court),
             ),
           ),
         ].join(" / ");
@@ -189,6 +179,55 @@ export class Reports {
  ${p.logo ? '<img src="' + p.logo + '">' : ""}<h2>${esc(ar ? p.orgAr : p.orgFr)}</h2>${esc(courts)}<h3>${title}</h3>
  ${q.by === "hearing" ? (ar ? "الجلسة" : "Audience") : ar ? "الإرسال" : "Envoi"} · <bdi>${dateLabel}</bdi> · ${ar ? "تاريخ الإصدار" : "Généré le"} ${local().toFormat("dd/MM/yyyy HH:mm")}
  <table><thead><tr>${header.map((h) => "<th>" + h + "</th>").join("")}</tr></thead><tbody>${data.map((row) => "<tr>" + row.map((x) => "<td>" + esc(x) + "</td>").join("") + "</tr>").join("")}</tbody></table>${p.signature ? "<footer>" + (ar ? "الإمضاء" : "Signature") + "</footer>" : ""}</html>`);
+        await tab.evaluate(async (landscape: boolean) => {
+          const doc = (globalThis as any).document;
+          await doc.fonts.ready;
+          const source = doc.querySelector("table");
+          const signature = doc.querySelector("footer");
+          const pending = Array.from(source.tBodies[0].rows) as any[];
+          const heading = doc.createElement("div");
+          while (doc.body.firstChild && doc.body.firstChild !== source) {
+            heading.append(doc.body.firstChild);
+          }
+          source.remove();
+          signature?.remove();
+          const style = doc.createElement("style");
+          style.textContent = "body{margin:0}.report-page{position:relative;break-after:page;page-break-after:always}.report-page:last-child{break-after:auto;page-break-after:auto}.report-page>footer{position:absolute;bottom:0;inset-inline:0;margin:0;height:75px}.table-pair{display:grid;grid-template-columns:1fr 1fr;gap:6mm;align-items:start;margin-top:4mm}table{margin:0;width:100%;table-layout:fixed}";
+          doc.head.append(style);
+          const height = (landscape ? 178 : 265) * 96 / 25.4;
+          doc.body.style.width = (landscape ? 277 : 190) * 96 / 25.4 + "px";
+          let page: any, pair: any, table: any, column = 0;
+          const newTable = () => {
+            table = source.cloneNode(false);
+            table.append(source.tHead.cloneNode(true));
+            table.append(doc.createElement("tbody"));
+            pair.append(table);
+          };
+          const newPage = () => {
+            page = doc.createElement("section");
+            page.className = "report-page";
+            page.style.height = height + "px";
+            page.append(heading.cloneNode(true));
+            pair = doc.createElement("div");
+            pair.className = "table-pair";
+            page.append(pair);
+            doc.body.append(page);
+            column = 0;
+            newTable();
+          };
+          newPage();
+          for (const row of pending) {
+            table.tBodies[0].append(row);
+            const bottom = page.getBoundingClientRect().top + height - (signature ? 85 : 1);
+            if (table.getBoundingClientRect().bottom > bottom && table.tBodies[0].rows.length > 1) {
+              row.remove();
+              if (column === 0) { column = 1; newTable(); }
+              else newPage();
+              table.tBodies[0].append(row);
+            }
+          }
+          if (signature) page.append(signature);
+        }, p.landscape);
         bytes = Buffer.from(
           await tab.pdf({
             format: "A4",

@@ -44,6 +44,13 @@ export class RequestTypes {
         ? await tx.requestType.update({ where: { id: key }, data })
         : await tx.requestType.create({ data });
 
+      if (!key) {
+        const departments = await tx.department.findMany({where: {code: {startsWith: "GENERAL-"}}, select: {id: true}});
+        await tx.departmentRequestType.createMany({
+          data: departments.map(d => ({departmentId: d.id, typeId: row.id})),
+          skipDuplicates: true,
+        });
+      }
       await audit(tx, r, key ? "UPDATE" : "CREATE", "RequestType", row.id, {
         active: data.isActive,
       });

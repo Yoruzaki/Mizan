@@ -94,7 +94,24 @@ export class Imports {
         .attachment("import.csv")
         .send("\ufeff" + fields.join(",") + "\n");
     const w = new Workbook();
-    w.addWorksheet("Avocats").addRow(fields);
+    const sheet = w.addWorksheet("Avocats", { views: [{ state: "frozen", ySplit: 1 }] });
+    sheet.columns = fields.map(key => ({header: key, key, width: 25, style: {numFmt: "@"}}));
+    const header = sheet.getRow(1);
+    header.height = 30;
+    header.eachCell(cell => {
+      cell.font = {bold: true, color: {argb: "FFFFFFFF"}};
+      cell.fill = {type: "pattern", pattern: "solid", fgColor: {argb: "FF14283F"}};
+      cell.alignment = {vertical: "middle", horizontal: "center"};
+    });
+    const guide = w.addWorksheet("Guide");
+    guide.getColumn(1).width = 90;
+    for (const text of [
+      "أدخل محامياً واحداً في كل سطر في ورقة Avocats واترك عناوين الأعمدة كما هي.",
+      "Une ligne par avocat dans Avocats. Conservez les en-têtes.",
+      "Champs obligatoires / الحقول المطلوبة",
+      "registration_number · first_name_ar · last_name_ar · username",
+      "Le matricule et l’identifiant doivent être uniques. / رقم التسجيل واسم المستخدم فريدان.",
+    ]) guide.addRow([text]);
     res.attachment("import.xlsx").send(Buffer.from(await w.xlsx.writeBuffer()));
   }
   @Post()
@@ -229,6 +246,9 @@ export class Imports {
           credentials: credentials.map(({ data, temporary }) => ({
             username: data.username,
             temporary,
+            firstName: data.firstName,
+            lastName: data.lastName,
+            registrationNumber: data.registrationNumber,
           })),
         };
       },

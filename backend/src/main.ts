@@ -33,7 +33,8 @@ import { ZodError } from "zod";
 import { Response, NextFunction } from "express";
 import { Access, Auth } from "./modules/auth/auth";
 import { Health } from "./modules/health/health";
-import { Actor, db, prod } from "./core";
+import { Actor, db, pilot, prod } from "./core";
+import { pilotGateway } from "./pilot";
 @Catch()
 class Errors implements ExceptionFilter {
   catch(e: unknown, ctx: ArgumentsHost) {
@@ -129,10 +130,11 @@ async function start() {
   )
     throw Error("Check environment");
   const app = await NestFactory.create(App, { logger: ["warn", "error"] });
-  if (prod) app.getHttpAdapter().getInstance().set("trust proxy", 1);
+  if (prod || pilot) app.getHttpAdapter().getInstance().set("trust proxy", 1);
   app.setGlobalPrefix("api/v1");
   app.use(
-    helmet(),
+    helmet({ contentSecurityPolicy: { directives: { frameSrc: ["'self'", "blob:"] } } }),
+    ...(pilot ? [pilotGateway(ORIGIN)] : []),
     cookieParser(),
     (r: Actor, res: Response, next: NextFunction) => {
       r.cid = randomUUID();
@@ -157,7 +159,7 @@ async function start() {
     },
   );
   app.useGlobalFilters(new Errors());
-  if (!prod)
+  if (!prod && !pilot)
     SwaggerModule.setup(
       "docs",
       app,

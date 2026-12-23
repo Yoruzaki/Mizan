@@ -18,9 +18,7 @@ import {
   BriefcaseBusiness,
   Users,
   ShieldCheck,
-  MapPin,
   Landmark,
-  Network,
   Files,
   Tags,
   FileUp,
@@ -41,6 +39,7 @@ import {
 import { cache, api, language, t, name, notify, type Row, Modal } from "./api";
 import { Button } from "./components/ui/button";
 import { Directory, Imports, Configuration, Audit } from "./admin";
+import { ClerkOverview, ClerkHeading } from "./clerk";
 import { Overview, Requests } from "./work";
 import "@fontsource-variable/cairo";
 import "@fontsource-variable/inter";
@@ -67,12 +66,14 @@ function Password({
       onSubmit={async (e) => {
         e.preventDefault();
         try {
+          const form = e.currentTarget;
           done(
             await api(
               "auth/change-password",
               Object.fromEntries(new FormData(e.currentTarget)),
             ),
           );
+          form.reset();
         } catch (e) {
           alert(String(e));
         }
@@ -81,8 +82,8 @@ function Password({
       {forced && (
         <p>
           {t(
-            "يجب تغيير كلمة المرور المؤقتة",
-            "Remplacez votre mot de passe temporaire",
+            "تم تسجيل الدخول. أدخل كلمة المرور المؤقتة نفسها في الحقل الأول، ثم اختر كلمة مرور جديدة من 12 حرفًا على الأقل.",
+            "Connexion réussie. Saisissez à nouveau le mot de passe temporaire dans le premier champ, puis choisissez un nouveau mot de passe d’au moins 12 caractères.",
           )}
         </p>
       )}
@@ -100,6 +101,32 @@ function Password({
       <Button>{t("حفظ", "Enregistrer")}</Button>
     </form>
   );
+}
+function ClerkSettings({user, done, logout}: {user: Row; done: (u: Row) => void; logout: () => void}) {
+  const [busy, setBusy] = useState(false);
+  return <>
+    <ClerkHeading title={t("إعدادات الحساب", "Paramètres du compte")}/>
+    <div className="greffe-columns clerk-settings">
+      <section className="panel"><h2>{t("المعلومات الشخصية", "Informations personnelles")}</h2>
+        <div className="clerk-profile"><UserRound size={28}/><div><strong>{name(user)}</strong><p>{user.username}</p></div></div>
+        <form className="grid gap-4" onSubmit={async e => {
+          e.preventDefault();
+          const f = Object.fromEntries(new FormData(e.currentTarget));
+          setBusy(true);
+          try {done(await api("users/me", {phone: String(f.phone).trim() || null, email: String(f.email).trim() || null}, "PATCH")); notify(t("تم حفظ المعلومات", "Profil enregistré"));}
+          catch(error) {notify(String(error));} finally {setBusy(false);}
+        }}>
+          <label>{t("الهاتف", "Téléphone")}<input name="phone" type="tel" maxLength={40} defaultValue={user.phone || ""}/></label>
+          <label>{t("البريد الإلكتروني", "E-mail")}<input name="email" type="email" defaultValue={user.email || ""}/></label>
+          <Button disabled={busy}>{t("حفظ المعلومات", "Enregistrer le profil")}</Button>
+        </form>
+      </section>
+      <section className="panel"><h2>{t("الأمان", "Sécurité")}</h2>
+        <Password done={u => {done(u); notify(t("تم تغيير كلمة المرور", "Mot de passe modifié"));}}/>
+        <div className="greffe-results"><Button variant="outline" onClick={logout}>{t("خروج من جميع الأجهزة", "Déconnexion globale")}</Button></div>
+      </section>
+    </div>
+  </>;
 }
 function Login({ done }: { done: (u: Row) => void }) {
   const [trial, setTrial] = useState(false);
@@ -255,6 +282,27 @@ function App() {
     const timer = setTimeout(() => msg(""), 4000);
     return () => clearTimeout(timer);
   }, [toast]);
+  const assignmentKey = (user?.clerkAssignmentclerk ?? []).map((a: Row) => a.departmentId).sort().join(",");
+  useEffect(() => {
+    if (user?.role !== "CLERK" || user.mustChangePassword) return;
+    let active = true, checking = false;
+    async function check() {
+      if (checking || document.hidden) return;
+      checking = true;
+      try {
+        const current = await api("auth/me");
+        const key = current.clerkAssignmentclerk.map((a: Row) => a.departmentId).sort().join(",");
+        if (active && key !== assignmentKey) {
+          cache.clear();
+          set(current);
+        }
+      } catch { /* Session expiration is handled by the API client. */ }
+      finally { checking = false; }
+    }
+    const timer = window.setInterval(check, 15000);
+    window.addEventListener("focus", check);
+    return () => { active = false; window.clearInterval(timer); window.removeEventListener("focus", check); };
+  }, [user?.id, user?.role, user?.mustChangePassword, assignmentKey]);
   const switcher = (
     <button
       className="lang"
@@ -314,16 +362,14 @@ function App() {
       "overview",
       t("نظرة عامة", "Vue générale"),
       LayoutDashboard,
-      <Overview admin={admin} />,
+      admin ? <Overview /> : <ClerkOverview />,
     ],
     ...(admin
       ? [
           ["lawyers", t("المحامون", "Avocats"), BriefcaseBusiness],
           ["clerks", t("أمناء الضبط", "Greffiers"), Users],
           ["admins", t("المسؤولون", "Administrateurs"), ShieldCheck],
-          ["provinces", t("الولايات", "Wilayas"), MapPin],
           ["courts", t("المحاكم", "Tribunaux"), Landmark],
-          ["departments", t("الأقسام", "Sections"), Network],
         ].map(
           ([k, l, i]) =>
             [
@@ -364,7 +410,7 @@ function App() {
             <Configuration />,
           ],
         ] as typeof entries)
-      : []),
+      : [["settings", t("الإعدادات", "Paramètres"), Settings, <ClerkSettings user={user} done={accept} logout={() => logout(true)} />]] as typeof entries),
   ];
   return (
     <div className={admin ? "shell" : "shell clerk"}>
@@ -398,13 +444,13 @@ function App() {
             {entries.find((x) => location.pathname.endsWith("/" + x[0]))?.[1]}
           </h2>
           {switcher}
-          <button className="account" onClick={() => setModal(true)}>
+          {admin ? <button className="account" onClick={() => setModal(true)}>
             <KeyRound size={18} />
             {name(user)}
-          </button>
+          </button> : <span className="clerk-account"><UserRound size={18}/>{name(user)}</span>}
         </header>
         <section className="content">
-          <Routes>
+          <Routes key={assignmentKey}>
             {entries.map(([k, , , el]) => (
               <Route
                 key={k}

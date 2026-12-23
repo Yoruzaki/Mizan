@@ -46,12 +46,42 @@ test("Arabic login, administration, filters, report and mobile navigation", asyn
       await page.locator('a[href="/admin/' + k + '"]').click();
       await page.locator("tbody button").first().click();
       await expect(page.locator("dialog")).toBeVisible();
-      if (k === "clerks")
-        expect(
-          await page.locator("dialog input[type=checkbox]").count(),
-        ).toBeGreaterThan(1);
+      if (k === "courts") await expect(page.locator("dialog").getByLabel("الولاية")).toHaveCount(0);
+      if (k === "clerks") {
+        const court = page.locator("dialog .assign-courts fieldset").first();
+        const boxes = court.getByRole("checkbox");
+        expect(await boxes.count()).toBe(1);
+        await boxes.first().check();
+        await expect(boxes.first()).toBeChecked();
+        await boxes.first().uncheck();
+        await expect(boxes.first()).not.toBeChecked();
+      }
       await page.keyboard.press("Escape");
     }
+    const removable = await page.request.post("/api/v1/users", {headers:{"x-legal-client":"1"},data:{
+      username:"delete"+Date.now(), role:"LAWYER", firstName:"حذف", lastName:"تجريبي", registrationNumber:"delete"+Date.now(),
+    }});
+    expect(removable.ok()).toBeTruthy();
+    const deleteUser = await removable.json();
+    await page.goto("/admin/lawyers");
+    await page.getByRole("searchbox").fill("حذف");
+    const deleteRow = page.locator("tbody tr").filter({hasText:"حذف تجريبي"});
+    await deleteRow.getByRole("button",{name:"حذف الحساب"}).click();
+    await page.getByRole("button",{name:"رجوع",exact:true}).click();
+    await expect(deleteRow).toHaveCount(1);
+    await deleteRow.getByRole("button",{name:"حذف الحساب"}).click();
+    await page.getByRole("button",{name:"تأكيد الحذف"}).click();
+    await expect(deleteRow).toHaveCount(0);
+    expect((await db.user.findUnique({where:{id:deleteUser.id}})).deletedAt).toBeTruthy();
+    await page.goto("/admin/settings");
+    const release = page.locator("form").filter({has: page.getByRole("heading",{name:"تحديث تطبيق أندرويد"})});
+    await release.getByLabel("الإصدار",{exact:true}).fill("1.2.1");
+    await release.getByLabel("رقم البناء",{exact:true}).fill("4");
+    await release.getByLabel("إعلان هذا التحديث").check();
+    page.once("dialog", d => d.accept());
+    await release.getByRole("button",{name:"حفظ التحديث"}).click();
+    await expect(page.getByRole("status")).toContainText("تم حفظ تحديث أندرويد");
+    expect((await (await page.request.get("/api/v1/settings/android-release")).json()).build).toBe(4);
     await page.goto("/admin/requests");
     await page.getByRole("searchbox").fill("DEMO-1001");
     await expect(page.locator("tbody tr")).toHaveCount(1);
@@ -105,7 +135,11 @@ test("clerk daily list, administrative route protection and scoped detail", asyn
     await page.getByRole("button", { name: "دخول", exact: true }).click();
     await expect(page).toHaveURL(/clerk\/overview/);
     await expect(page.locator("a[href='/admin/lawyers']")).toHaveCount(0);
-    await page.locator("a[href='/clerk/daily']").click();
+    await expect(page.getByRole("heading", {name: "المحاكم المسندة إليّ"})).toBeVisible();
+    await page.locator('.greffe-line[href*="courtId="]').click();
+    await expect(page).toHaveURL(new RegExp(department.courtId));
+    await page.locator("nav a[href='/clerk/daily']").click();
+    await expect(page.getByLabel("الولاية")).toHaveCount(0);
     await expect(page.locator('input[type="date"]').first()).toHaveValue(
       new Date().toLocaleDateString("sv-SE", { timeZone: "Africa/Algiers" }),
     );
@@ -121,7 +155,6 @@ test("clerk daily list, administrative route protection and scoped detail", asyn
     await dialog.locator("[name=fullName]").fill("محام تجريبي");
     await dialog.locator("[name=country]").fill("Tunisie");
     await dialog.locator("[name=courtId]").selectOption(department.courtId);
-    await dialog.locator("[name=departmentId]").selectOption(department.id);
     await dialog.locator("[name=typeId]").selectOption({ index: 1 });
     const code = "TEST-" + Date.now();
     await dialog.locator("[name=caseNumber]").fill(code);
@@ -137,13 +170,31 @@ test("clerk daily list, administrative route protection and scoped detail", asyn
     await dialog.locator("[name=identity]").selectOption("registered");
     await dialog.locator("[name=registrationNumber]").fill("demo-0");
     await dialog.locator("[name=courtId]").selectOption(department.courtId);
-    await dialog.locator("[name=departmentId]").selectOption(department.id);
     await dialog.locator("[name=typeId]").selectOption({ index: 1 });
     await dialog.locator("[name=caseNumber]").fill(code + "-2");
     await dialog.locator("[name=concernedPersonName]").fill("اختبار");
     await dialog.getByRole("button", { name: "مراجعة الطلب" }).click();
     await expect(dialog).toContainText("حساب مسجل");
     await expect(dialog).toContainText("ليان");
+    await page.keyboard.press("Escape");
+    await page.locator("nav a[href='/clerk/settings']").click();
+    await page.locator("[name=phone]").fill("0555000000");
+    await page.locator("[name=email]").fill("fictional@example.invalid");
+    await page.getByRole("button",{name:"حفظ المعلومات"}).click();
+    await expect(page.getByRole("status")).toContainText("تم حفظ المعلومات");
+    await page.locator("[name=current]").fill(pass);
+    await page.locator("[name=next]").fill("New-Fictional-Password-2026!");
+    await page.getByRole("button",{name:"حفظ",exact:true}).click();
+    await expect(page.getByRole("status")).toContainText("تم تغيير كلمة المرور");
+    await db.clerkAssignment.deleteMany({ where: { clerkId: u.id } });
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect(dialog).toHaveCount(0);
+    await page.locator("nav a[href='/clerk/overview']").click();
+    await expect(page.getByText("لم تُسند إليك محاكم بعد. تواصل مع المسؤول.")).toBeVisible();
+    await page.locator(".lang").click();
+    await page.setViewportSize({width:390,height:844});
+    await expect(page.getByRole("heading",{name:"Bureau du greffe"})).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy();
   } finally {
     await db.clerkAssignment.deleteMany({ where: { clerkId: u.id } });
     await db.user.update({ where: { id: u.id }, data: { isActive: false } });

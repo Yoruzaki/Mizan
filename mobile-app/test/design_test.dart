@@ -209,8 +209,7 @@ void main() {
         await snapshot('form$i-fr');
         await tapLabel('Tribunal');
         await tapLabel('Tribunal Rosée');
-        await tapLabel('Section');
-        await tapLabel('Section civile');
+        expect(find.text('Section'), findsNothing);
         await tester.enterText(find.byType(TextFormField).at(0), '0021/26');
         await tester.enterText(
           find.byType(TextFormField).at(1),

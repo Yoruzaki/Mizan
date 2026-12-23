@@ -484,3 +484,54 @@ footer button {
     font-size: 1rem;
   }
 }
+
+.greffe-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:1.25rem;padding:clamp(1.35rem,3vw,2.5rem);background:#17324a;color:white;border-radius:16px;border-inline-start:5px solid #c6a15b}
+.greffe-heading p{display:flex;align-items:center;gap:.55rem;color:#dde7ed;margin-bottom:.5rem}
+.greffe-heading h1{font-size:clamp(1.65rem,3vw,2.5rem);color:white;line-height:1.4}
+.greffe-action{display:inline-flex;align-items:center;gap:.6rem;background:white;color:#17324a;border-radius:8px;padding:.8rem 1.05rem;font-weight:650}
+.greffe-metrics,.greffe-columns{display:grid;gap:1rem;grid-template-columns:repeat(3,minmax(0,1fr))}
+.greffe-metrics a{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:.65rem;padding:1.15rem 1.4rem;background:white;border-radius:13px;border:1px solid #d8e2e9;color:#284963}
+.greffe-metrics a>svg:first-child{background:#eaf2f7;width:38px;height:38px;padding:8px;border-radius:10px}
+.greffe-metrics a:nth-child(2)>svg:first-child{color:#805115;background:#faf0dd}
+.greffe-metrics a:nth-child(3)>svg:first-child{color:#23664f;background:#e5f2eb}
+.greffe-metrics strong{font-size:2.2rem;line-height:1.2;grid-row:2;grid-column:2}
+.greffe-metrics .greffe-arrow{grid-column:3;grid-row:1 / 3}
+.greffe-metrics a:hover,.greffe-line:is(a):hover{background:#f6fafc;border-color:#97acbd}
+.greffe-columns{grid-template-columns:3fr 2fr}
+.greffe-line{display:flex;align-items:center;gap:.85rem;border-top:1px solid #e6ebef;padding:.95rem .25rem;overflow-wrap:anywhere}
+.greffe-line>div,.greffe-line>span{flex:1;min-width:0}
+.greffe-line p,.greffe-line time{font-size:.88rem;color:#51677a}
+.greffe-line svg{width:20px;flex-shrink:0;color:#597387}
+[dir=rtl] .greffe-arrow{transform:rotate(180deg)}
+.clerk .panel h2{margin-bottom:1rem}
+.greffe-results{border-top:1px solid #dce5eb;padding-top:1.25rem;margin-top:1.5rem}
+.clerk .scroll{border:1px solid #dce5eb;border-radius:10px}
+.clerk tbody tr:nth-child(even){background:#f8fafc}
+.clerk tbody tr:hover{background:#eff5f9}
+.clerk td button{color:#245977;font-weight:700;text-decoration:underline;text-underline-offset:3px}
+.assign-courts fieldset{border:1px solid #d9e3e9;border-radius:10px;padding:.6rem 1rem;margin-block:.85rem}
+.assign-courts legend{padding-inline:.4rem;font-weight:700}
+.assign-courts .check{margin-block:.45rem}
+.assign-courts .check:first-of-type{color:#285975}
+@media(max-width:720px){.greffe-columns,.greffe-metrics{grid-template-columns:1fr}.greffe-metrics a{grid-template-columns:auto 1fr auto auto}.greffe-metrics strong,.greffe-metrics .greffe-arrow{grid-column:auto;grid-row:auto}.greffe-line time{max-width:34%}}
+
+/* Clerk workspace */
+.clerk { --rail: 232px; }
+.clerk aside { background: #10263b; padding: 25px 16px; }
+.clerk aside nav { display: grid; grid-auto-rows: max-content; align-content: start; gap: 5px; }
+.clerk aside nav a { border: 1px solid transparent; min-height: 48px; }
+.clerk aside nav a.active { border-color: #56728a; background: #24445f; }
+.clerk-account { display:flex; align-items:center; gap:9px; color:#334e64; font-weight:650; }
+.clerk-account svg, .clerk-profile svg { background:#e9f0f5; border-radius:50%; box-sizing:content-box; padding:9px; color:#264a66; }
+.clerk .content { max-width:1600px; margin:auto; gap:22px; }
+.clerk .greffe-heading { box-shadow:0 6px 22px #17324a14; padding:26px 32px; }
+.clerk .greffe-metrics a { min-height:125px; transition:background .15s,border-color .15s,transform .15s; }
+.clerk .greffe-metrics a:hover { transform:translateY(-2px); }
+.clerk .panel { padding:24px; border-radius:14px; }
+.clerk-register .fields { grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr)); margin-bottom:22px; }
+.clerk-toolbar { padding:14px 0; border-block-start:1px solid #edf1f5; }
+.clerk-register th { background:#eff4f8; color:#294964; }
+.clerk-register td, .clerk-register th { padding:12px 14px; }
+.clerk-profile{display:flex;align-items:center;gap:14px;padding:16px;background:#f5f8fb;border-radius:10px;margin-bottom:20px}
+.clerk-settings { grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start;}
+@media(max-width:720px){.clerk-account {font-size:0;} .clerk .content{gap:14px;} .clerk .panel{padding:16px;} .clerk .greffe-heading{padding:20px;} .clerk-settings{grid-template-columns:1fr;} .clerk .greffe-metrics a{min-height:auto;}}

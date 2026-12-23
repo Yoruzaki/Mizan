@@ -1,5 +1,5 @@
 import { bootstrap } from "./bootstrap";
-import { db, password, secret, settings } from "./core";
+import { db, password, secret, settings, createCourtIntake } from "./core";
 import { randomUUID } from "crypto";
 import { writeFileSync } from "fs";
 async function seed() {
@@ -10,9 +10,7 @@ async function seed() {
     throw Error("Development only");
   const accounts = [await bootstrap()];
   const admin = await db.user.findFirstOrThrow();
-  const province = await db.province.create({
-    data: { code: "40", nameAr: "خنشلة", nameFr: "Khenchela" },
-  });
+  const province = await db.province.findUniqueOrThrow({where: {code: "40"}});
   const types = await db.requestType.createManyAndReturn({
     data: [
       {
@@ -38,6 +36,7 @@ async function seed() {
         provinceId: province.id,
       },
     });
+    await createCourtIntake(db, court.id);
     for (let j = 0; j < 2; j++)
       deps.push(
         await db.department.create({
@@ -92,16 +91,17 @@ async function seed() {
     });
     accounts.push({ username, temporary, otp: "" });
     if (!clerk) lawyers.push(u);
-    else
+    else {
+      const courtIds = deps.filter((_, j) => j % 4 === i - 10).map(d => d.courtId);
+      const assignedDepartments = await db.department.findMany({where: {courtId: {in: courtIds}}});
       await db.clerkAssignment.createMany({
-        data: deps
-          .filter((_, j) => j % 4 === i - 10)
-          .map((d) => ({
+        data: assignedDepartments.map((d) => ({
             clerkId: u.id,
             departmentId: d.id,
             assignedById: admin.id,
           })),
       });
+    }
   }
   await db.systemSetting.create({
     data: {

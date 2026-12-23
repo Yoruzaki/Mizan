@@ -27,6 +27,15 @@ test("administration, isolation, processing, import and audit", async (t) => {
       });
   }
   await login(admin, accounts[0]);
+  assert.deepEqual(await client().get("settings/android-release"), {enabled:false});
+  const release = {enabled:true, build:3, version:"1.2.0", url:"https://example.invalid/app.apk", notesAr:"تحديث", notesFr:"Mise à jour"};
+  await client().patch("settings/android-release", release, 401);
+  await admin.patch("settings/android-release", {...release, url:"http://example.invalid/app.apk"},400);
+  await admin.patch("settings/android-release", {...release, build:0},400);
+  await admin.patch("settings/android-release", release);
+  assert.deepEqual(await client().get("settings/android-release"), release);
+  await admin.patch("settings/android-release", {...release, enabled:false});
+
   const create = async (role, i, departmentIds = []) => {
     const username = "test" + suffix + i;
     return {
@@ -44,7 +53,15 @@ test("administration, isolation, processing, import and audit", async (t) => {
   const a = await create("LAWYER", 1);
   const provinceId = (await admin.get("provinces"))[0].id;
   const org = { nameAr: "اختبار", nameFr: "Essai", code: suffix };
-  const courtId = (await admin.post("courts", { ...org, provinceId })).id;
+  const court = await admin.post("courts", org);
+  const courtId = court.id;
+  assert.equal(court.provinceId, provinceId);
+  const general = (await admin.get("departments")).find(d => d.courtId === courtId && d.code === "GENERAL-" + courtId);
+  assert.ok(general);
+  assert.ok(general.departmentRequestTypedepartment.length >= 2);
+  assert.equal((await admin.get("settings")).defaultProvince, provinceId);
+  assert.equal((await admin.get("users?q=" + a.username)).items[0].profile.provinceId, provinceId);
+  await admin.post("courts", { ...org, provinceId: randomUUID() }, 400);
   const typeId = (await admin.get("request-types")).find(
     (x) => x.code === "REPORT",
   ).id;
@@ -59,11 +76,18 @@ test("administration, isolation, processing, import and audit", async (t) => {
     ),
   );
   const [d1, d2] = departments.map((d) => d.id);
+  const secondCourt = await admin.post("courts", { ...org, code: suffix + "b", provinceId });
+  const outside = await admin.post("departments", {
+    ...org, code: suffix + "out", courtId: secondCourt.id, typeIds: [typeId],
+  });
   const staff = await create("CLERK", 2, [d1]);
   await login(clerk, staff);
+  await clerk.patch("settings/android-release", release, 403);
   await login(blocked, await create("CLERK", 3, [d2]));
   await login(law, a, true);
   await login(other, await create("LAWYER", 4), true);
+  const generalClerk = client();
+  await login(generalClerk, await create("CLERK", 5, [d1, d2, general.id]));
   const payload = {
     departmentId: d1,
     typeId,
@@ -71,12 +95,25 @@ test("administration, isolation, processing, import and audit", async (t) => {
     concernedPersonName: "Fictif",
   };
   const idempotency = randomUUID();
+  const generalRequest = await law.submit({ ...payload, departmentId: general.id, caseNumber: "GENERAL-0001" }, randomUUID());
+  assert.equal((await generalClerk.get("requests/" + generalRequest.id)).id, generalRequest.id);
+  await clerk.get("requests/" + generalRequest.id, 404);
   const item = await law.submit(payload, idempotency),
     path = "requests/" + item.id;
   assert.equal((await law.submit(payload, idempotency)).id, item.id);
   await law.submit(payload, randomUUID(), 409);
   await law.submit({ ...payload, lawyerId: a.id }, randomUUID(), 400);
   await law.submit({ ...payload, caseNumber: "other" }, idempotency, 409);
+  const outsideRequest = await law.submit({ ...payload, departmentId: outside.id }, randomUUID());
+  const outsidePath = "requests/" + outsideRequest.id;
+  assert.deepEqual((await clerk.get("courts")).map(c => c.id), [courtId]);
+  assert.deepEqual((await clerk.get("departments")).map(d => d.id), [d1]);
+  assert.equal((await clerk.get("requests?courtId=" + secondCourt.id)).total, 0);
+  assert.equal((await clerk.get("requests?q=" + outsideRequest.referenceNumber)).total, 0);
+  assert.deepEqual((await clerk.get("statistics")).departments.map(d => d.departmentId), [d1]);
+  await clerk.get(outsidePath, 404);
+  await clerk.get(outsidePath + "/history", 404);
+  await clerk.post("reports/excel", { lang: "fr", ids: [item.id, outsideRequest.id] }, 400);
   await blocked.post(path + "/acknowledge", { version: 1 }, 404);
   await clerk.get("users", 403);
   await other.get("audit-logs", 403);
@@ -187,8 +224,49 @@ test("administration, isolation, processing, import and audit", async (t) => {
   });
   await clerk.get(path, 404);
   await clerk.submit(guest, token, 403);
+  await admin.post("clerks/" + staff.id + "/assignments", { departmentIds: [outside.id] });
+  assert.equal((await clerk.get(outsidePath)).id, outsideRequest.id);
+  assert.deepEqual((await clerk.get("courts")).map(c => c.id), [secondCourt.id]);
+  assert.equal((await clerk.get("reports")).length, 0);
+  await admin.post("clerks/" + staff.id + "/assignments", { departmentIds: [] });
+  for (const key of ["courts", "departments", "reports"])
+    assert.deepEqual(await clerk.get(key), []);
+  assert.equal((await clerk.get("requests")).total, 0);
+  await clerk.get(outsidePath, 404);
   await admin.post("users/bulk", { ids: [a.id], isActive: false });
   await law.get("auth/me", 401);
+  await clerk.delete("users/" + a.id, 403);
+  await client().delete("users/" + a.id, 401);
+  const me = await admin.get("auth/me");
+  await admin.delete("users/" + me.id, 409);
+  const beforeDeletion = await admin.get("statistics");
+  await admin.delete("users/" + a.id);
+  await admin.delete("users/" + a.id);
+  assert.equal((await admin.get("users?q=" + a.username)).total, 0);
+  assert.equal((await admin.get("lawyers?q=" + a.username)).total, 0);
+  assert.equal((await admin.get("statistics")).admin[0], beforeDeletion.admin[0] - 1);
+  assert.equal((await admin.get(path)).lawyerId, a.id);
+  await admin.post("users/" + a.id + "/reset", {}, 404);
+  await admin.post("users/bulk", {ids:[a.id],isActive:true},400);
+  await admin.patch("users/" + a.id, {username:a.username,firstName:"س",lastName:"م",registrationNumber:"r"+a.username},404);
+  await admin.delete("users/" + staff.id);
+  await clerk.get("auth/me",401);
+  await admin.post("clerks/" + staff.id + "/assignments", {departmentIds:[d1]},404);
+  const fresh = await create("LAWYER", 6);
+  await client().post("users/invitations",{ids:[fresh.id]},401);
+  await generalClerk.post("users/invitations",{ids:[fresh.id]},403);
+  const invitations = await admin.post("users/invitations",{ids:[fresh.id]});
+  assert.equal(invitations[0].username,fresh.username);
+  assert.equal(invitations[0].temporary,undefined);
+  await admin.post("users/invitations",{ids:[staff.id]},409);
+  await admin.delete("users/" + fresh.id);
+  await admin.post("users/invitations",{ids:[fresh.id]},409);
+  await client().post("auth/login", {username:fresh.username,password:fresh.temporary,mobile:true},401);
+  const secondAdmin = await create("ADMIN", 7);
+  await admin.delete("users/" + secondAdmin.id);
+  assert.equal((await admin.get("users?q=" + secondAdmin.username)).total, 0);
+  assert.equal((await admin.get("auth/me")).id,me.id);
+  assert.equal((await admin.get("audit-logs?actorId=" + me.id)).items.filter(e=>e.action==="USER_DELETED").length,4);
   const file = new FormData(),
     csv =
       "registration_number,first_name_ar,last_name_ar,username\n" +
@@ -208,6 +286,18 @@ test("administration, isolation, processing, import and audit", async (t) => {
     (await admin.post("lawyers/import", file)).credentials.length,
     1,
   );
+  const book = new (require("exceljs").Workbook)();
+  await book.xlsx.load(await admin.get("lawyers/import/template?format=xlsx"));
+  book.worksheets[0].addRow(["000" + suffix, "سارة", "تجريبية", "", "", "", "", "excel" + suffix]);
+  const excel = new FormData();
+  excel.append("file", new Blob([await book.xlsx.writeBuffer()]), "avocats.xlsx");
+  const checked = await admin.post("lawyers/import", excel);
+  assert.equal(checked.preview[0].status, "valid");
+  excel.append("confirm", checked.digest);
+  const [sheet] = (await admin.post("lawyers/import", excel)).credentials;
+  assert.equal(sheet.registrationNumber, "000" + suffix);
+  assert.equal(sheet.firstName, "سارة");
+  assert.ok(sheet.temporary);
   assert.ok(
     (await admin.get("audit-logs")).items.some(
       (e) => e.action === "REPORT_PDF",

@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Patch, Req, Param } from "@nestjs/common";
+import { Controller, Get, Post, Patch, Delete, Req, Param } from "@nestjs/common";
 import { Prisma, Role } from "@prisma/client";
 import { Secret } from "otpauth";
 import { z } from "zod";
@@ -17,6 +17,7 @@ import {
   fail,
   secret,
   password,
+  khenchelaId,
   seal,
   audit,
 } from "../../core";
@@ -36,7 +37,8 @@ export const person = z.object({
 });
 export type Person = z.infer<typeof person>;
 export async function assign(tx: Tx, r: Actor, clerkId: string, ids: string[]) {
-  await tx.user.findUniqueOrThrow({ where: { id: clerkId, role: "CLERK" } });
+  await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${clerkId}::uuid FOR UPDATE`;
+  await tx.user.findUniqueOrThrow({ where: { id: clerkId, role: "CLERK", deletedAt: null } });
   await tx.clerkAssignment.deleteMany({ where: { clerkId } });
   await tx.clerkAssignment.createMany({
     data: ids.map((departmentId) => ({
@@ -80,18 +82,20 @@ export async function save(
   )
     fail(409);
   const u = userId
-    ? await tx.user.update({ where: { id: userId, role }, data })
+    ? await tx.user.update({ where: { id: userId, role, deletedAt: null }, data })
     : await tx.user.create({
         data: { ...data, role, passwordHash: passwordHash!, mfa },
       });
   if (role === "LAWYER") {
+    const fixedProvince = await khenchelaId(tx);
+    if (provinceId && provinceId !== fixedProvince) fail(400);
     const profile = {
       registrationNumber: registrationNumber!,
       firstNameAr: data.firstName,
       lastNameAr: data.lastName,
       firstNameFr,
       lastNameFr,
-      provinceId,
+      provinceId: fixedProvince,
     };
     await tx.lawyerProfile.upsert({
       where: { userId: u.id },
@@ -121,6 +125,7 @@ export function userWhere(r: Actor): Prisma.UserWhereInput {
     .parse(r.query);
   const term = { contains: q.q, mode: "insensitive" as const };
   return {
+    deletedAt: null,
     role: q.role,
     isActive: q.active === undefined ? undefined : q.active === "true",
     ...(q.q && {
@@ -151,6 +156,37 @@ export async function listUsers(r: Actor, role?: Role) {
 }
 @Controller("users")
 export class Users {
+  @Post("invitations") async invitations(@Req() r: Actor) {
+    const {ids} = z.object({ids: z.array(id).min(1).max(1000)}).strict().parse(r.body);
+    const selected = [...new Set(ids)];
+    return db.$transaction(async tx => {
+      const users = await tx.user.findMany({
+        where: {id: {in: selected}, role: "LAWYER", deletedAt: null, isActive: true},
+        select: {username:true,firstName:true,lastName:true,profile:{select:{registrationNumber:true}}},
+        orderBy: [{lastName:"asc"},{id:"asc"}],
+      });
+      if (users.length !== selected.length) fail(409);
+      await audit(tx,r,"INVITATIONS_PREPARED","User",undefined,{count:users.length});
+      return users.map(u=>({username:u.username,firstName:u.firstName,lastName:u.lastName,registrationNumber:u.profile?.registrationNumber}));
+    });
+  }
+  @Delete(":id") async remove(@Req() r: Actor, @Param("id") key: string) {
+    const userId = id.parse(key);
+    if (userId === r.user.id) fail(409);
+    return db.$transaction(async tx => {
+      // Serialize administrator removal so concurrent requests cannot remove each other.
+      await tx.$queryRaw`SELECT "id" FROM "User" WHERE "role" = 'ADMIN' ORDER BY "id" FOR UPDATE`;
+      await tx.user.findUniqueOrThrow({where: {id: r.user.id, role: "ADMIN", isActive: true, deletedAt: null}});
+      const user = await tx.user.findUniqueOrThrow({where: {id: userId}});
+      if (user.deletedAt) return {id: userId};
+      const now = new Date();
+      await tx.user.update({where: {id: userId}, data: {deletedAt: now, isActive: false}});
+      await tx.refreshSession.updateMany({where: {userId, revokedAt: null}, data: {revokedAt: now}});
+      await tx.clerkAssignment.deleteMany({where: {clerkId: userId}});
+      await audit(tx, r, "USER_DELETED", "User", userId, {role: user.role});
+      return {id: userId};
+    });
+  }
   @Get() list(@Req() r: Actor) {
     return listUsers(r);
   }
@@ -182,7 +218,7 @@ export class Users {
   }
   @Patch(":id") async edit(@Param("id") key: string, @Req() r: Actor) {
     const userId = id.parse(key),
-      u = await db.user.findUniqueOrThrow({ where: { id: userId } });
+      u = await db.user.findUniqueOrThrow({ where: { id: userId, deletedAt: null } });
     return {
       id: await db.$transaction(
         (tx) => save(tx, r, person.parse(r.body), u.role, userId),
@@ -195,7 +231,7 @@ export class Users {
       userId = id.parse(key);
     await db.$transaction([
       db.user.update({
-        where: { id: userId },
+        where: { id: userId, deletedAt: null },
         data: {
           passwordHash: await password(temporary),
           mustChangePassword: true,
@@ -215,7 +251,7 @@ export class Users {
       .parse(r.body);
     return db.$transaction(async (tx) => {
       const result = await tx.user.updateMany({
-        where: { id: { in: ids }, role: "LAWYER" },
+        where: { id: { in: ids }, role: "LAWYER", deletedAt: null },
         data: { isActive },
       });
       if (result.count !== ids.length) fail();

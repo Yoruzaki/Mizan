@@ -1,0 +1,53 @@
+# Temporary Mizan pilot on Windows
+
+Use fictional information only. The pilot serves the built dashboard and API from one address. Anyone with the URL can see the login screen. There is no public sign-up. Give each invited tester a separate account and deactivate access when testing ends. Administrator OTP stays enabled.
+
+## Local services
+
+The current pilot is published at https://mizan.auresnix.com. Download its Android build from https://mizan.auresnix.com/downloads/Mizan-Pilot.apk. The Android download is a debug build for invited testers. Give it no real judicial information. Build artifacts and credentials are excluded from Git.
+
+After a PC restart, open Start-Mizan-Online.cmd from this repository to start the database, API and tunnel. This pilot does not start automatically at Windows sign-in. The app requires an internet connection and a pilot account. Local development accounts and sessions belong to a separate database.
+
+Use PowerShell 7 in the repository root. The pilot uses Node, PostgreSQL 16 and Chrome on this PC. It reads the compiled files from `backend/dist` and `admin-web/dist`. Stop the pilot before replacing either build. The separate pilot database listens on 127.0.0.1 port 55439 and the application listens on 127.0.0.1 port 3186. Keep the PC awake and connected while testers use it.
+
+Run each command in its own process as shown. The first preparation creates a private PostgreSQL cluster, runs migrations and creates fictional accounts. Subsequent preparations apply pending migrations. A missing account file on a populated installation requires recovery, not reseeding.
+
+```powershell
+pwsh -NoProfile -File scripts/pilot.ps1 Prepare
+pwsh -NoProfile -File scripts/pilot.ps1 Start -Domain pilot.invalid
+node scripts/check-pilot.cjs pilot.invalid
+pwsh -NoProfile -File scripts/pilot.ps1 Status
+pwsh -NoProfile -File scripts/pilot.ps1 Stop
+```
+
+`pilot.invalid` is reserved here for internal checks before a tunnel is configured. The test requests stay on loopback and simulate the proxy headers. Run the additional `--initial` check only on freshly generated accounts before changing any passwords. It signs in locally with two test accounts, signs out and verifies that a password alone cannot sign in as administrator.
+
+The operator directory `%LOCALAPPDATA%\MizanPilot` contains the private database, keys, run logs and `accounts.local`. Keep this directory out of source control, web assets, shared drives and support messages. The accounts file contains initial temporary credentials, including the administrator enrollment secret. Enroll the administrator privately and give testers only their own credentials. The first login requires a password change. Keep the enrollment secret separate from the password and remove obsolete initial credentials after enrollment. Preserve the account file as an empty JSON array once all temporary credentials have been retired.
+
+## Connecting an approved hostname
+
+Use a separate named tunnel for this pilot. Do not edit the configuration of other tunnels. Route only the approved hostname to `http://127.0.0.1:3186`. The application expects the original host, the visitor protocol in `X-Forwarded-Proto` and the client address in `CF-Connecting-IP`. Leave the database, the development API, the Vite server and local admin trial offline. Never forward their ports.
+
+For Cloudflare, follow the [locally managed tunnel guide](https://developers.cloudflare.com/tunnel/features/locally-managed-tunnels/create-local-tunnel/) with an independent tunnel UUID and credentials. Place the pilot configuration in `%LOCALAPPDATA%\MizanPilot\tunnel.yml`. Use the actual hostname and credential path in place of the examples.
+
+```yaml
+tunnel: YOUR-PILOT-UUID
+credentials-file: 'C:\path\to\YOUR-PILOT-UUID.json'
+ingress:
+  - hostname: pilot.example.com
+    service: http://127.0.0.1:3186
+  - service: http_status:404
+```
+
+Validate the ingress and confirm there is no conflicting DNS record before creating the route. With this file present, Start launches the dedicated connector. Stop shuts it down before stopping the pilot API and database. Status reports local processes only. After reboot or sign-out check Status before restarting.
+
+```powershell
+pwsh -NoProfile -File scripts/pilot.ps1 Start -Domain pilot.example.com
+node scripts/check-pilot.cjs pilot.example.com
+```
+
+Verify the public HTTPS certificate and health endpoint, dashboard assets, authentication, denial of anonymous access to private resources and the absence of a local trial. Then build the phone client with `--dart-define=API_URL=https://pilot.example.com/api/v1/` and check it over mobile data with USB disconnected. Changing the server address requires a new build and a new sign-in. No access tokens belong in the APK.
+
+## Retirement or migration
+
+Stop the connector and retire the pilot DNS record and tunnel when testing ends. Use the [deployment and backup guide](operations.md) for approved infrastructure. Create a fresh production database and new keys. Do not promote pilot credentials, fictional requests or trial settings to production. This temporary pilot does not configure an automated backup service or automatic startup at Windows sign-in.

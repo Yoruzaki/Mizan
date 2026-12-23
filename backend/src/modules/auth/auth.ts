@@ -24,6 +24,7 @@ import {
   str,
   audit,
   fail,
+  pilot,
   prod,
   settings,
   hash,
@@ -75,7 +76,7 @@ export class Access implements CanActivate {
         id: r.sid,
         revokedAt: null,
         expiresAt: { gt: new Date() },
-        user: { isActive: true },
+        user: { isActive: true, deletedAt: null },
       },
       include: { user: true },
     });
@@ -97,7 +98,7 @@ export class Access implements CanActivate {
 }
 const opts = {
   httpOnly: true,
-  secure: prod,
+  secure: prod || pilot,
   sameSite: "strict" as const,
   path: "/api/v1",
 };
@@ -149,7 +150,7 @@ export class Auth {
     const ok = u
       ? await argon.verify(u.passwordHash, b.password)
       : await password(b.password).then(() => false);
-    if (!u?.isActive || !ok || b.mobile !== (u.role === "LAWYER"))
+    if (!u?.isActive || u.deletedAt || !ok || b.mobile !== (u.role === "LAWYER"))
       return denied();
     const trial =
       u.role === "ADMIN" &&

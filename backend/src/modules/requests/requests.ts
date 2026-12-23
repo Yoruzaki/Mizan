@@ -9,6 +9,7 @@ import {
   db,
   roles,
   scope,
+  provinceCode,
   settings,
   page,
   fail,
@@ -156,7 +157,7 @@ async function validate(tx: Tx, data: z.infer<typeof form>) {
       type: { isActive: true },
       department: {
         isActive: true,
-        court: { isActive: true, province: { isActive: true } },
+        court: { isActive: true, province: { isActive: true, code: provinceCode } },
       },
     },
     include: { department: true, type: true },

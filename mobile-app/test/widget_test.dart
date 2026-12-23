@@ -22,6 +22,55 @@ void main() {
     FlutterSecureStorage.setMockInitialValues({});
     language = 'ar';
   });
+  for (final lang in ['ar', 'fr']) {
+    testWidgets('Connection failure and retry in $lang', (tester) async {
+      FlutterSecureStorage.setMockInitialValues({
+        'lang': lang,
+        'refresh': 'legacy-session',
+        'refresh.other-host': 'unrelated-session',
+      });
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      final auth = container.read(session.notifier);
+      final attempts = <String>[];
+      auth.dio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (options, handler) {
+            attempts.add(options.path);
+            if (attempts.length == 1) {
+              handler.reject(DioException(requestOptions: options));
+            } else {
+              handler.resolve(
+                Response(requestOptions: options, data: {'maintenance': false}),
+              );
+            }
+          },
+        ),
+      );
+      final startup = auth.boot();
+      await tester.pumpAndSettle();
+      await startup;
+      await tester.pumpWidget(
+        UncontrolledProviderScope(container: container, child: const Mizan()),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('USB'), findsNothing);
+      expect(
+        find.textContaining(
+          lang == 'ar' ? 'تعذّر الاتصال' : 'Impossible de se connecter',
+        ),
+        findsOneWidget,
+      );
+      final retry = find.text(lang == 'ar' ? 'إعادة المحاولة' : 'Réessayer');
+      await tester.ensureVisible(retry);
+      await tester.pumpAndSettle();
+      await tester.tap(retry);
+      await tester.pump();
+      await tester.pumpAndSettle();
+      expect(attempts, ['health', 'health']);
+      expect(find.text(lang == 'ar' ? 'دخول' : 'Connexion'), findsOneWidget);
+    });
+  }
   testWidgets('Arabic and French login directions', (tester) async {
     final c = ProviderContainer();
     c.read(session.notifier).update({'loading': false});
@@ -64,7 +113,7 @@ void main() {
       ),
     );
     await s.login('demo', 'pass', true);
-    expect(await s.storage.read(key: 'refresh'), 'demo');
+    expect(await s.storage.read(key: refreshStorageKey), 'demo');
     await expectLater(s.api('requests/me'), throwsA(isA<DioException>()));
     expect(s.user, isNull);
   });
@@ -133,12 +182,13 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    expect(find.text('ولاية خنشلة'), findsOneWidget);
+    expect(find.text('الولاية'), findsNothing);
     await tap('مراجعة');
     expect(find.text('حقل مطلوب'), findsWidgets);
     await tap('المحكمة');
     await tap('محكمة');
-    await tap('القسم');
-    await tap('قسم');
+    expect(find.text('القسم'), findsNothing);
     await tester.enterText(find.byType(TextFormField).at(0), '0001');
     await tester.enterText(find.byType(TextFormField).at(1), 'اسم تجريبي');
     await tap('مراجعة');

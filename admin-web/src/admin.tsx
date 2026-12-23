@@ -1,6 +1,7 @@
 import { useState } from "react";
+import { AccessSheets } from "./access-sheets";
 import { Link, useSearchParams } from "react-router-dom";
-import { Plus, Pencil, KeyRound, Download } from "lucide-react";
+import { Plus, Pencil, KeyRound, Download, Trash2 } from "lucide-react";
 import { Button as B } from "./components/ui/button";
 import {
   useData,
@@ -58,6 +59,7 @@ const labels: Record<string, string> = {
   orgAr: "المؤسسة بالعربية|Organisme arabe",
   orgFr: "المؤسسة بالفرنسية|Organisme français",
   support: "الدعم|Assistance",
+  appDownloadUrl: "رابط تنزيل تطبيق المحامي (HTTPS)|Lien de téléchargement de l’application avocat (HTTPS)",
   defaultProvince: "الولاية الافتراضية|Wilaya par défaut",
   retentionDays: "أيام الاحتفاظ للمراجعة|Durée de conservation (jours)",
   landscape: "عرض أفقي|Paysage",
@@ -94,11 +96,7 @@ function Fields({
   return (
     <div className="fields">
       {keys.split(" ").map((k) => {
-        const list = ["provinceId", "defaultProvince"].includes(k)
-          ? c.provinces
-          : k === "courtId"
-            ? c.courts
-            : null;
+        const list = k === "courtId" ? c.courts : null;
         const change = (v: unknown) => set({ ...x, [k]: v });
         const required =
           "firstName lastName username registrationNumber code nameAr nameFr courtId orgAr orgFr"
@@ -109,7 +107,7 @@ function Fields({
             <label key={k}>
               {label(k)}
               <select
-                required={required || (k === "provinceId" && !x.role)}
+                required={required}
                 value={x[k] || ""}
                 onChange={(e) => change(e.target.value || null)}
               >
@@ -144,7 +142,7 @@ function Fields({
             <input
               required={required}
               type={
-                k === "email"
+                k === "appDownloadUrl" ? "url" : k === "email"
                   ? "email"
                   : k === "deadline"
                     ? "time"
@@ -190,8 +188,11 @@ export function Directory({ kind }: { kind: string }) {
     [x, set] = useState<Row | null>(null),
     [ids, select] = useState<string[]>([]),
     [cred, show] = useState<Row>(),
+    [deleting, setDeleting] = useState<Row>(),
+    [invitations, setInvitations] = useState<Row[]>([]),
     [error, err] = useState(""),
     [busy, wait] = useState(false);
+  const currentAccount = useData("auth/me", !!user);
   const query = useData(
     user ? "users?" + params({ page, q, role: user }) : path,
   );
@@ -202,16 +203,29 @@ export function Directory({ kind }: { kind: string }) {
       );
   const keys = user
     ? "username firstName lastName phone email " +
-      (law ? "registrationNumber firstNameFr lastNameFr provinceId " : "") +
+      (law ? "registrationNumber firstNameFr lastNameFr " : "") +
       "isActive"
     : "code nameAr nameFr isActive" +
       (dept
         ? " courtId deadline hearingRequired"
         : kind === "courts"
-          ? " provinceId address"
+          ? " address"
           : types
             ? " reason requireReason requireNotes requireHearing"
             : "");
+  async function deleteAccount() {
+    if (!deleting || busy) return;
+    wait(true);
+    err("");
+    try {
+      await api("users/" + deleting.id, undefined, "DELETE");
+      setDeleting(undefined);
+      select([]);
+      setPage(1);
+      saved();
+    } catch (error) {err(String(error));}
+    finally {wait(false);}
+  }
   function edit(r: Row = {}) {
     err("");
     set({
@@ -226,12 +240,16 @@ export function Directory({ kind }: { kind: string }) {
         r.departmentRequestTypedepartment?.map((v: Row) => v.typeId) || [],
     });
   }
-  async function commit(url: string, data: Row, method = "POST") {
+  async function commit(url: string, data: Row, method = "POST", identity = data) {
     if (!confirmAction()) return;
     wait(true);
     try {
       const response = await api(url, data, method);
-      if (response.temporary) show(response);
+      if (response.temporary) show({
+        firstName: identity.firstName, lastName: identity.lastName, username: identity.username,
+        registrationNumber: identity.registrationNumber ?? identity.profile?.registrationNumber,
+        ...response,
+      });
       set(null);
       select([]);
       saved();
@@ -242,7 +260,6 @@ export function Directory({ kind }: { kind: string }) {
       wait(false);
     }
   }
-  const multi = dept ? "typeIds" : "departmentIds";
   return (
     <section className="panel">
       <div className="bar">
@@ -269,7 +286,7 @@ export function Directory({ kind }: { kind: string }) {
               <Download />
               Excel
             </B>
-            <Link to="/admin/import">{t("استيراد", "Importer")}</Link>
+            <Link to="/admin/import">{t("إضافة محامين من Excel", "Ajouter des avocats depuis Excel")}</Link>
           </>
         )}
         <B onClick={() => edit()}>
@@ -280,6 +297,12 @@ export function Directory({ kind }: { kind: string }) {
       {ids.length > 0 && (
         <div className="bar mt-4">
           {ids.length}
+          {law && <B variant="outline" disabled={busy} onClick={async () => {
+            wait(true);
+            try {setInvitations(await api("users/invitations",{ids}));}
+            catch(error){notify(String(error));}
+            finally {wait(false);}
+          }}>{t("طباعة الدعوات", "Imprimer les invitations")}</B>}
           {[true, false].map((v) => (
             <B
               key={String(v)}
@@ -369,11 +392,12 @@ export function Directory({ kind }: { kind: string }) {
                               "Réinitialiser",
                             )}
                             onClick={() =>
-                              commit("users/" + u.id + "/reset", {})
+                              commit("users/" + u.id + "/reset", {}, "POST", u)
                             }
                           >
                             <KeyRound />
                           </button>
+                          <button disabled={busy || currentAccount.data?.id === u.id} aria-label={t("حذف الحساب", "Supprimer le compte")} title={t("حذف الحساب", "Supprimer le compte")} className="text-red-700" onClick={() => {err(""); setDeleting(u);}}><Trash2 size={20}/></button>
                           <Link
                             to={
                               law
@@ -408,6 +432,7 @@ export function Directory({ kind }: { kind: string }) {
                 path + (x.id ? "/" + x.id : ""),
                 {
                   ...x,
+                  ...(clerk && {departmentIds: c.departments.filter(d => c.departments.some(v => v.courtId === d.courtId && x.departmentIds.includes(v.id))).map(d => d.id)}),
                   ...(types && {
                     configuration: {
                       reason: x.reason,
@@ -428,25 +453,40 @@ export function Directory({ kind }: { kind: string }) {
               </p>
             )}
             <Fields keys={keys} x={x} set={set} c={c} />
-            {(dept || clerk) && (
+            {clerk && <section className="assign-courts">
+              <h3>{t("المحاكم المسندة", "Tribunaux affectés")}</h3>
+              {c.courts.map(court => {
+                const sections = c.departments.filter(d => d.courtId === court.id);
+                const assigned = sections.filter(d => x.departmentIds.includes(d.id)).length;
+                return <fieldset key={court.id}>
+                  <label className="check"><input type="checkbox" disabled={!sections.length}
+
+                    checked={assigned > 0}
+                    onChange={e => {
+                      const ids = new Set<string>(x.departmentIds);
+                      sections.forEach(d => e.target.checked ? ids.add(d.id) : ids.delete(d.id));
+                      set({...x, departmentIds: Array.from(ids)});
+                    }}/>
+                    {name(court)}
+                  </label>
+                </fieldset>;
+              })}
+            </section>}
+            {dept && (
               <>
                 <h3>
-                  {dept
-                    ? t("أنواع الطلبات", "Types")
-                    : t("الأقسام", "Sections")}
+                  {t("أنواع الطلبات", "Types")}
                 </h3>
                 <div className="fields">
-                  {(dept ? c.types : c.departments).map((v) => (
+                  {c.types.map((v) => (
                     <label className="check" key={v.id}>
                       <input
                         type="checkbox"
-                        checked={x[multi].includes(v.id)}
+                        checked={x.typeIds.includes(v.id)}
                         onChange={() =>
-                          set({ ...x, [multi]: toggle(x[multi], v.id) })
+                          set({ ...x, typeIds: toggle(x.typeIds, v.id) })
                         }
                       />
-                      {clerk &&
-                        name(c.courts.find((u) => u.id === v.courtId)) + " · "}
                       {name(v)}
                     </label>
                   ))}
@@ -458,6 +498,20 @@ export function Directory({ kind }: { kind: string }) {
           </form>
         </Modal>
       )}
+      {invitations.length > 0 && <Modal title={t("دعوات المحامين", "Invitations des avocats")} close={()=>setInvitations([])}>
+        <p className="mb-4">{t("تتضمن الدعوات اسم المستخدم ورابط التنزيل. يستخدم المحامي كلمة مروره الحالية.", "Les invitations indiquent l’identifiant et le lien de téléchargement. L’avocat utilise son mot de passe actuel.")}</p>
+        <AccessSheets entries={invitations}/>
+      </Modal>}
+      {deleting && <Modal title={t("حذف الحساب", "Supprimer le compte")} close={() => {if (!busy) setDeleting(undefined);}}>
+        <p className="mb-4"><strong>{name(deleting)}</strong> · {deleting.username}</p>
+        <p>{t("سيُحذف الحساب من قوائم المستخدمين وينتهي الوصول من جميع الأجهزة. تُحتفظ بالطلبات والسجل لأغراض التتبع.", "Le compte sera retiré des listes et son accès sera révoqué sur tous les appareils. Les demandes et l’historique sont conservés pour la traçabilité.")}</p>
+        <p className="mt-3">{t("يبقى اسم المستخدم ورقم التسجيل محجوزين لهذا الحساب.", "L’identifiant et le matricule restent réservés à ce compte.")}</p>
+        {error && <p className="error" role="alert">{error}</p>}
+        <div className="bar mt-6">
+          <B type="button" variant="outline" disabled={busy} onClick={() => setDeleting(undefined)}>{t("رجوع", "Retour")}</B>
+          <B type="button" className="bg-red-700 hover:bg-red-800" disabled={busy} onClick={deleteAccount}>{t("تأكيد الحذف", "Confirmer la suppression")}</B>
+        </div>
+      </Modal>}
       {cred && (
         <Modal
           title={t("تظهر مرة واحدة فقط", "Affichage unique")}
@@ -465,6 +519,7 @@ export function Directory({ kind }: { kind: string }) {
         >
           <p>{t("كلمة مرور مؤقتة", "Mot de passe temporaire")}</p>
           <code dir="ltr">{cred.temporary}</code>
+          {law && <AccessSheets entries={[cred]} />}
           {cred.otp && <p className="break-all">TOTP · {cred.otp}</p>}
         </Modal>
       )}
@@ -513,6 +568,31 @@ export function Audit() {
     </section>
   );
 }
+function AndroidRelease() {
+  const q = useData("settings/android-release");
+  const [draft, set] = useState<Row>(), [busy, wait] = useState(false);
+  if (!q.data) return <Empty query={q}/>;
+  const value = draft || {build: 3, version: "1.2.0", url: "https://mizan.auresnix.com/downloads/Mizan-Pilot.apk", notesAr: "", notesFr: "", ...q.data};
+  return <form className="panel" onSubmit={async event => {
+    event.preventDefault();
+    if (!confirmAction()) return;
+    wait(true);
+    try {await api("settings/android-release",value,"PATCH"); set(undefined); await q.refetch(); notify(t("تم حفظ تحديث أندرويد", "Mise à jour Android enregistrée"));}
+    catch(error) {notify(String(error));} finally {wait(false);}
+  }}>
+    <h3>{t("تحديث تطبيق أندرويد", "Mises à jour Android")}</h3>
+    <p>{t("انشر ملف APK على الخادم أولاً، ثم أدخل الإصدار ورقم البناء المطابقين. يظهر التنبيه عند فتح التطبيق أو العودة إليه.", "Publiez le fichier APK sur le serveur, puis indiquez sa version et son numéro de build exacts. L’application vérifie les mises à jour à l’ouverture et au retour.")}</p>
+    <div className="fields">
+      <label>{t("الإصدار", "Version")}<input required pattern="[0-9]+[.][0-9]+[.][0-9]+" value={value.version} onChange={e=>set({...value,version:e.target.value})}/></label>
+      <label>{t("رقم البناء", "Numéro de build")}<input type="number" min={1} max={2100000000} required value={value.build} onChange={e=>set({...value,build:Number(e.target.value)})}/></label>
+      <label>{t("رابط تنزيل APK", "Lien de téléchargement APK")}<input type="url" required value={value.url} onChange={e=>set({...value,url:e.target.value})}/></label>
+      <label>{t("الجديد بالعربية", "Nouveautés en arabe")}<textarea maxLength={1500} value={value.notesAr} onChange={e=>set({...value,notesAr:e.target.value})}/></label>
+      <label>{t("الجديد بالفرنسية", "Nouveautés en français")}<textarea maxLength={1500} value={value.notesFr} onChange={e=>set({...value,notesFr:e.target.value})}/></label>
+    </div>
+    <label className="check mb-4"><input type="checkbox" checked={value.enabled} onChange={e=>set({...value,enabled:e.target.checked})}/>{t("إعلان هذا التحديث", "Annoncer cette mise à jour")}</label>
+    <B disabled={busy}>{t("حفظ التحديث", "Enregistrer la mise à jour")}</B>
+  </form>;
+}
 export function Configuration() {
   const c = useCatalog(),
     s = useData("settings"),
@@ -536,7 +616,7 @@ export function Configuration() {
       >
         <h3>{t("المؤسسة والسياسات", "Institution et règles")}</h3>
         <Fields
-          keys="orgAr orgFr support defaultProvince retentionDays maintenance allowCancel allowEdit"
+          keys="orgAr orgFr support appDownloadUrl retentionDays maintenance allowCancel allowEdit"
           x={x}
           set={set}
           c={c}
@@ -569,7 +649,7 @@ export function Configuration() {
         )}
         <Fields keys="signature landscape" x={x} set={set} c={c} />
         <div className="fields">
-          {"number reference case lawyer person type court department hearing remark"
+          {"number reference case lawyer person type court hearing remark"
             .split(" ")
             .map((k) => (
               <label key={k} className="check">
@@ -584,6 +664,7 @@ export function Configuration() {
         </div>
         <B>{t("حفظ", "Enregistrer")}</B>
       </form>
+      <AndroidRelease />
       <form
         className="panel"
         onSubmit={async (e) => {
@@ -614,6 +695,7 @@ export function Imports() {
   const url = "lawyers/import",
     history = useData(url),
     [file, pick] = useState<File>(),
+    [credentials, setCredentials] = useState<Row[]>([]),
     [preview, set] = useState<Row>(),
     [map, remap] = useState<Row>({}),
     [skip, policy] = useState(false),
@@ -631,7 +713,8 @@ export function Imports() {
     try {
       const result = await api(url, data);
       if (commit) {
-        save(new Blob([JSON.stringify(result, null, 2)]), "credentials.json");
+        setCredentials(result.credentials);
+        pick(undefined);
         set(undefined);
         saved();
       } else set(result);
@@ -646,20 +729,21 @@ export function Imports() {
       <div className="panel">
         <div className="bar mb-5">
           {t("تحميل نموذج", "Modèle")}
-          {["csv", "xlsx"].map((f) => (
+          {["xlsx", "csv"].map((f) => (
             <B
               key={f}
               variant="outline"
               onClick={() =>
                 api(url + "/template?format=" + f).then((b) =>
-                  save(b, "import." + f),
-                )
+                  save(b, "Mizan-avocats." + f),
+                ).catch(e => notify(String(e)))
               }
             >
-              {f}
+              {f === "xlsx" ? t("تحميل نموذج Excel","Télécharger le modèle Excel") : "CSV"}
             </B>
           ))}
         </div>
+        <p>{t("أدخل بيانات محامٍ واحد في كل سطر، ثم ارفع الملف لمراجعته.","Remplissez une ligne par avocat, puis importez le fichier pour vérifier les données.")}</p>
         <input
           type="file"
           accept=".csv,.xlsx"
@@ -723,8 +807,8 @@ export function Imports() {
             </label>
             <p>
               {t(
-                "احفظ ملف كلمات المرور المؤقتة بشكل آمن ثم أتلفه بعد التوزيع",
-                "Sécurisez puis détruisez le fichier de mots de passe après distribution.",
+                "بعد التأكيد يمكنك طباعة بطاقة دخول لكل حساب جديد.",
+                "Après confirmation, vous pourrez imprimer une fiche pour chaque nouveau compte.",
               )}
             </p>
             <B disabled={busy || !preview.digest} onClick={() => send(true)}>
@@ -733,6 +817,13 @@ export function Imports() {
           </>
         )}
       </div>
+      {credentials.length > 0 && <Modal title={t("بطاقات دخول المحامين","Fiches d’accès des avocats")} close={() => setCredentials([])}>
+        <p>{t("اطبع البطاقات قبل إغلاق هذه النافذة. تظهر كلمات المرور مرة واحدة.","Imprimez les fiches avant de fermer cette fenêtre. Les mots de passe ne sont affichés qu’une fois.")}</p>
+        <AccessSheets entries={credentials}/>
+        <B variant="outline" onClick={() => save(new Blob([JSON.stringify(credentials)], {type:"application/json"}),"credentials.json")}>
+          {t("تنزيل بيانات الدخول","Télécharger les identifiants")}
+        </B>
+      </Modal>}
       <section className="panel">
         <h3>{t("سجل الاستيراد", "Historique")}</h3>
         {history.data?.map((r: Row) => (

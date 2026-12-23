@@ -40,7 +40,6 @@ class _ScreenState extends ConsumerState<Screen> {
         'departments': 'departments',
       },
       if (kind == 'form' || kind == 'history') 'courts': 'courts',
-      if (kind == 'form') 'provinces': 'provinces',
       if (kind == 'form' || kind == 'details') 'settings': 'settings',
     };
     final values = await Future.wait(paths.values.map((path) => a.api(path)));
@@ -91,9 +90,6 @@ class _ScreenState extends ConsumerState<Screen> {
       showDragHandle: true,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, set) {
-          final deps = (d['departments'] as List).where(
-            (x) => f['courtId'] == null || x['courtId'] == f['courtId'],
-          );
           return SingleChildScrollView(
             padding: EdgeInsets.fromLTRB(
               22,
@@ -115,32 +111,19 @@ class _ScreenState extends ConsumerState<Screen> {
                   ),
                 ),
                 const SizedBox(height: 8),
-                for (final key in [
-                  'courtId',
-                  'departmentId',
-                  'typeId',
-                  'status',
-                ])
+                for (final key in ['courtId', 'typeId', 'status'])
                   dropdown(
                     key == 'status'
                         ? states
-                        : options(
-                            key == 'courtId'
-                                ? d['courts']
-                                : key == 'departmentId'
-                                ? deps
-                                : d['types'],
-                          ),
+                        : options(key == 'courtId' ? d['courts'] : d['types']),
                     f[key],
                     {
                       'courtId': fields['court']!,
-                      'departmentId': fields['department']!,
                       'typeId': tr('النوع', 'Type'),
                       'status': tr('الحالة', 'État'),
                     }[key]!,
                     (v) => set(() {
                       f[key] = v;
-                      if (key == 'courtId') f.remove('departmentId');
                     }),
                   ),
                 ListTile(

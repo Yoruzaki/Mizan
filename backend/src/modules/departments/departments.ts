@@ -1,6 +1,6 @@
 import { Controller, Req, Get, Post, Patch, Param } from "@nestjs/common";
 import { z } from "zod";
-import { Actor, db, id, str, roles, audit, fail } from "../../core";
+import { Actor, db, id, str, roles, audit, fail, provinceCode } from "../../core";
 const schema = z.object({
   code: str,
   nameAr: str,
@@ -21,15 +21,11 @@ export class Departments {
       clerkAssignmentdepartment: { some: { clerkId: r.user.id } },
     };
     return db.department.findMany({
-      where:
-        r.user.role === "ADMIN"
-          ? {}
-          : r.user.role === "CLERK"
-            ? assigned
-            : {
-                isActive: true,
-                court: { isActive: true, province: { isActive: true } },
-              },
+      where: {
+        court: {province: {code: provinceCode}, ...(r.user.role === "LAWYER" && {isActive: true})},
+        ...(r.user.role === "CLERK" && assigned),
+        ...(r.user.role === "LAWYER" && {isActive: true}),
+      },
       orderBy: { code: "asc" },
       include: {
         departmentRequestTypedepartment: { where: { isActive: true } },
@@ -45,6 +41,7 @@ export class Departments {
   save(r: Actor, key?: string) {
     const { typeIds, ...data } = schema.parse(r.body);
     return db.$transaction(async (tx) => {
+      await tx.court.findFirstOrThrow({where: {id: data.courtId, province: {code: provinceCode}}});
       if (key) {
         const old = await tx.department.findUniqueOrThrow({
           where: { id: key },

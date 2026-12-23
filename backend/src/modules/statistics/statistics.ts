@@ -32,9 +32,9 @@ export class Statistics {
         ),
         r.user.role === "ADMIN"
           ? Promise.all([
-              db.user.count({ where: { role: "LAWYER" } }),
-              db.user.count({ where: { role: "LAWYER", isActive: true } }),
-              db.user.count({ where: { role: "CLERK" } }),
+              db.user.count({ where: { deletedAt: null, role: "LAWYER" } }),
+              db.user.count({ where: { deletedAt: null, role: "LAWYER", isActive: true } }),
+              db.user.count({ where: { deletedAt: null, role: "CLERK" } }),
               db.court.count(),
               db.department.count(),
             ])

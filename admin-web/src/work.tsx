@@ -29,6 +29,7 @@ import {
   type Row,
 } from "./api";
 import { label } from "./admin";
+import { ClerkHeading } from "./clerk";
 import { ClerkIntake } from "./intake";
 function states(): Record<string, string> {
   return {
@@ -72,12 +73,12 @@ function Bars({ title, rows }: { title: string; rows: [string, number][] }) {
     </section>
   );
 }
-export function Overview({ admin }: { admin: boolean }) {
+export function Overview() {
   const q = useData("statistics"),
     s = q.data,
     c = useCatalog(),
-    recent = useData("requests?limit=6" + (admin ? "" : "&status=RECEIVED")),
-    activity = useData("audit-logs?limit=5", admin);
+    recent = useData("requests?limit=6"),
+    activity = useData("audit-logs?limit=5");
   if (!s) return <Empty query={q} />;
   const status = (k: string) =>
     s.status.find((x: Row) => x.status === k)?._count || 0;
@@ -87,7 +88,7 @@ export function Overview({ admin }: { admin: boolean }) {
     t("طلبات اليوم", "Aujourd’hui"),
     t("بانتظار الاستلام", "En attente"),
     t("تم الاستلام", "Reçues"),
-    ...(admin ? [t("المحامون", "Avocats")] : []),
+    t("المحامون", "Avocats"),
   ];
   const values = [
     s.series[6].count,
@@ -97,16 +98,6 @@ export function Overview({ admin }: { admin: boolean }) {
   ];
   return (
     <>
-      {!admin && (
-        <section className="panel">
-          <h3>{t("الأقسام المسندة", "Mes affectations")}</h3>
-          {c.departments.map((d) => (
-            <p key={d.id}>
-              {name(c.courts.find((a) => a.id === d.courtId))} · {name(d)}
-            </p>
-          ))}
-        </section>
-      )}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {metrics.map((k, i) => {
           const Icon = [CalendarDays, Clock, CheckCheck, BriefcaseBusiness][i];
@@ -158,14 +149,10 @@ export function Overview({ admin }: { admin: boolean }) {
           </div>
         </section>
         <Bars
-          title={
-            admin
-              ? t("حسب النوع", "Par type")
-              : t("طلبات اليوم حسب النوع", "Types du jour")
-          }
+          title={t("حسب النوع", "Par type")}
           rows={c.types.map((v) => [
             name(v),
-            (admin ? s.types : s.daily).find((x: Row) => x.typeId === v.id)
+            s.types.find((x: Row) => x.typeId === v.id)
               ?._count || 0,
           ])}
         />
@@ -178,22 +165,14 @@ export function Overview({ admin }: { admin: boolean }) {
               .reduce((s, d) => s + sum(d.id), 0),
           ])}
         />
-        <Bars
-          title={label("department")}
-          rows={c.departments.map((d) => [
-            name(c.courts.find((x) => x.id === d.courtId)) + " · " + name(d),
-            sum(d.id),
-          ])}
-        />
+
         <Bars
           title={t("الحالة الإدارية", "État administratif")}
           rows={Object.entries(states()).map(([k, v]) => [v, status(k)])}
         />
         <section className="panel">
           <h3>
-            {admin
-              ? t("آخر الطلبات", "Demandes récentes")
-              : t("آخر المستلمات", "Dernières réceptions")}
+            {t("آخر الطلبات", "Demandes récentes")}
           </h3>
           {recent.data?.items.map((x: Row) => (
             <Link
@@ -208,8 +187,7 @@ export function Overview({ admin }: { admin: boolean }) {
           ))}
         </section>
       </div>
-      {admin && (
-        <section className="panel">
+      <section className="panel">
           <h3>{t("آخر النشاطات", "Activité récente")}</h3>
           {activity.data?.items.map((x: Row) => (
             <div className="bar my-3" key={x.id}>
@@ -219,7 +197,6 @@ export function Overview({ admin }: { admin: boolean }) {
             </div>
           ))}
         </section>
-      )}
     </>
   );
 }
@@ -238,7 +215,7 @@ function Detail({
     [error, set] = useState(""),
     [busy, wait] = useState(false),
     [edit, mode] = useState(false);
-  if (!x)
+  if (!x || q.isError)
     return (
       <Modal title="" close={close}>
         <Empty query={q} />
@@ -287,7 +264,6 @@ function Detail({
           x.lawyerNameSnapshot,
           x.lawyerRegistrationSnapshot,
           name(x.department.court),
-          name(x.department),
           name(x.type),
           x.caseNumber,
           x.concernedPersonName,
@@ -307,7 +283,6 @@ function Detail({
                       label("lawyer"),
                       label("registrationNumber"),
                       label("court"),
-                      label("department"),
                       label("type"),
                       label("case"),
                       label("person"),
@@ -475,10 +450,12 @@ export function Requests({
     [filter, change] = useState<Row>({
       by: "submission",
       lawyerId: search.get("lawyerId"),
+      courtId: search.get("courtId"),
+      status: search.get("status"),
       ...((daily || reports) && { from: today(), to: today() }),
     });
   const q = useData("requests?" + params({ ...filter, page })),
-    rows: Row[] = q.data?.items || [],
+    rows: Row[] = q.isError ? [] : q.data?.items || [],
     history = useData("reports", reports);
   function update(x: Row) {
     set(1);
@@ -509,7 +486,8 @@ export function Requests({
   }
   return (
     <>
-      <section className="panel">
+      {!admin && <ClerkHeading title={reports ? t("إعداد تقرير", "Préparer un rapport") : daily ? t("سجل اليوم", "Registre du jour") : t("سجل الطلبات", "Registre des demandes")}/>}
+      <section className={admin ? "panel" : "panel clerk-register"}>
         {!admin && !reports && (
           <ClerkIntake
             catalog={c}
@@ -519,8 +497,6 @@ export function Requests({
                 lawyerId: null,
                 status: "",
                 courtId: "",
-                departmentId: "",
-                provinceId: "",
                 typeId: "",
                 by: "submission",
                 from: daily ? today() : "",
@@ -530,6 +506,7 @@ export function Requests({
             }}
           />
         )}
+        {!admin && <h2>{t("تصفية السجل", "Filtrer le registre")}</h2>}
         <div className="fields mt-0!">
           <label>
             {t("بحث", "Recherche")}
@@ -563,14 +540,12 @@ export function Requests({
               />
             </label>
           ))}
-          {["provinceId", "courtId", "departmentId", "typeId", "status"].map(
+          {["courtId", "typeId", "status"].map(
             (k, i) => (
               <label key={k}>
                 {
                   [
-                    label("provinceId"),
                     label("court"),
-                    label("department"),
                     label("type"),
                     t("الحالة", "État"),
                   ][i]
@@ -580,13 +555,11 @@ export function Requests({
                   onChange={(e) =>
                     update({
                       [k]: e.target.value,
-                      ...(i === 0 && { courtId: "" }),
-                      ...(i < 2 && { departmentId: "" }),
                     })
                   }
                 >
                   <option value="">{t("الكل", "Tous")}</option>
-                  {i === 4 ? (
+                  {i === 2 ? (
                     Object.entries(states()).map(([k, v]) => (
                       <option value={k} key={k}>
                         {v}
@@ -596,22 +569,7 @@ export function Requests({
                     <Options
                       rows={
                         [
-                          c.provinces,
-                          c.courts.filter(
-                            (x) =>
-                              !filter.provinceId ||
-                              x.provinceId === filter.provinceId,
-                          ),
-                          c.departments.filter((x) =>
-                            filter.courtId
-                              ? x.courtId === filter.courtId
-                              : !filter.provinceId ||
-                                c.courts.some(
-                                  (a) =>
-                                    a.id === x.courtId &&
-                                    a.provinceId === filter.provinceId,
-                                ),
-                          ),
+                          c.courts,
                           c.types,
                         ][i]
                       }
@@ -622,7 +580,7 @@ export function Requests({
             ),
           )}
         </div>
-        <div className="bar">
+        <div className="bar clerk-toolbar">
           <B variant="outline" onClick={() => q.refetch()}>
             <RefreshCw />
             {t("تحديث", "Actualiser")}
@@ -649,6 +607,7 @@ export function Requests({
             </B>
           ))}
         </div>
+        {!admin && <h2 className="greffe-results">{t("الطلبات المطابقة", "Demandes correspondantes")}</h2>}
         <label className="check mt-5">
           <input
             type="checkbox"
@@ -677,7 +636,6 @@ export function Requests({
                     label("person"),
                     label("type"),
                     label("court"),
-                    label("department"),
                     label("hearing"),
                     t("الإرسال", "Envoi"),
                     t("الحالة", "État"),
@@ -716,7 +674,6 @@ export function Requests({
                       x.concernedPersonName,
                       name(x.type),
                       name(x.department.court),
-                      name(x.department),
                       x.hearingDate?.slice(0, 10) || "—",
                       when(x.createdAt),
                     ].map((s, i) => (

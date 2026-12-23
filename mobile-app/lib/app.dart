@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:uuid/uuid.dart';
 
 import 'session.dart';
+import 'updates.dart';
 
 part 'design.dart';
 part 'account.dart';
@@ -52,7 +53,7 @@ class Mizan extends ConsumerWidget {
       locale: Locale(language),
       supportedLocales: const [Locale('ar'), Locale('fr')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
-      builder: (context, child) => _Gate(child: child!),
+      builder: (context, child) => UpdateHost(child: _Gate(child: child!)),
     );
   }
 }
@@ -164,19 +165,6 @@ class LaunchPanel extends ConsumerWidget {
                           ),
                           textAlign: TextAlign.center,
                         ),
-                        if (endpoint.startsWith('http://127.0.0.1:') &&
-                            state['error'] != null)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 10),
-                            child: Text(
-                              tr(
-                                'تحقق من كابل USB وشغّل أداة الاتصال على الحاسوب.',
-                                'Vérifiez le câble USB et relancez la connexion sur le PC.',
-                              ),
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(color: Colors.white70),
-                            ),
-                          ),
                         const SizedBox(height: 20),
                         FilledButton.icon(
                           style: FilledButton.styleFrom(

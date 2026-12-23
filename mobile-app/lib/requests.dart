@@ -38,7 +38,6 @@ Future<String?> pickDate(BuildContext context) async => (await showDatePicker(
 Map<String, String> get fields => {
   'province': tr('الولاية', 'Wilaya'),
   'court': tr('المحكمة', 'Tribunal'),
-  'department': tr('القسم', 'Section'),
   'caseNumber': tr('رقم القضية', 'N° d’affaire'),
   'concernedPersonName': tr('الاسم الكامل للمعني', 'Personne concernée'),
   'hearingDate': tr('تاريخ الجلسة', 'Audience'),
@@ -120,7 +119,7 @@ class RequestForm extends ConsumerStatefulWidget {
 class _RequestFormState extends ConsumerState<RequestForm> {
   final form = GlobalKey<FormState>();
   final values = <String, dynamic>{};
-  late String? province, court, department;
+  late String? court, department;
   String key = const Uuid().v4();
   String error = '';
   bool busy = false, review = false;
@@ -133,10 +132,6 @@ class _RequestFormState extends ConsumerState<RequestForm> {
       values[k] = old?[k];
     }
     values['hearingDate'] = old?['hearingDate']?.substring(0, 10);
-    province =
-        old?['department']['court']['provinceId'] ??
-        ref.read(session)['user']['profile']['provinceId'] ??
-        widget.data['settings']['defaultProvince'];
     court = old?['department']['courtId'];
     department = old?['departmentId'];
   }
@@ -205,12 +200,17 @@ class _RequestFormState extends ConsumerState<RequestForm> {
                 (t) => t['typeId'] == widget.type,
               ),
         ),
-        dep = departments.where((v) => v['id'] == department).firstOrNull;
+        dep =
+            departments.where((v) => v['id'] == department).firstOrNull ??
+            departments
+                .where((v) => v['code'] == 'GENERAL-$court')
+                .firstOrNull ??
+            (departments.length == 1 ? departments.first : null);
     final hearing =
         cfg['requireHearing'] == true || dep?['hearingRequired'] == true;
     final payload = {
       ...values,
-      'departmentId': department,
+      'departmentId': dep?['id'],
       'typeId': widget.type,
       if (old != null) 'version': old['version'],
     };
@@ -257,13 +257,10 @@ class _RequestFormState extends ConsumerState<RequestForm> {
                 summary({
                   ...payload,
                   'type': type,
-                  'department': dep,
                   'court': (d['courts'] as List).firstWhere(
                     (v) => v['id'] == court,
                   ),
-                  'province': (d['provinces'] as List).firstWhere(
-                    (v) => v['id'] == province,
-                  ),
+                  'province': const {'nameAr': 'خنشلة', 'nameFr': 'Khenchela'},
                   'lawyerNameSnapshot': name(u),
                 }),
               ] else ...[
@@ -276,19 +273,17 @@ class _RequestFormState extends ConsumerState<RequestForm> {
                         "${name(u)} · ${u['profile']['registrationNumber']}",
                       ),
                       gap,
-                      dropdown(
-                        options(d['provinces']),
-                        province,
-                        fields['province']!,
-                        (v) => setState(() {
-                          province = v;
-                          court = department = null;
-                        }),
-                      ),
+                      caption(tr('ولاية خنشلة', 'Wilaya de Khenchela')),
                       dropdown(
                         options(
                           (d['courts'] as List).where(
-                            (x) => x['provinceId'] == province,
+                            (v) => (d['departments'] as List).any(
+                              (dep) =>
+                                  dep['courtId'] == v['id'] &&
+                                  (dep['departmentRequestTypedepartment']
+                                          as List)
+                                      .any((t) => t['typeId'] == widget.type),
+                            ),
                           ),
                         ),
                         court,
@@ -298,12 +293,7 @@ class _RequestFormState extends ConsumerState<RequestForm> {
                           department = null;
                         }),
                       ),
-                      dropdown(
-                        options(departments),
-                        department,
-                        fields['department']!,
-                        (v) => setState(() => department = v),
-                      ),
+
                       if (dep?['deadline'] != null)
                         Text(
                           "${tr('آخر وقت', 'Heure limite')} ${dep['deadline']}",
@@ -400,6 +390,15 @@ class _RequestFormState extends ConsumerState<RequestForm> {
                               () => error = tr(
                                 'يرجى إكمال الحقول المطلوبة',
                                 'Complétez les champs obligatoires.',
+                              ),
+                            );
+                            return;
+                          }
+                          if (dep == null) {
+                            setState(
+                              () => error = tr(
+                                'المحكمة غير متاحة',
+                                'Tribunal indisponible',
                               ),
                             );
                             return;

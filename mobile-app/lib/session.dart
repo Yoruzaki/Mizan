@@ -10,6 +10,8 @@ const endpoint = String.fromEnvironment(
   'API_URL',
   defaultValue: 'http://10.0.2.2:3100/api/v1/',
 );
+// A build pointed at a new host must never send the previous host's session.
+final refreshStorageKey = 'refresh.${Uri.encodeComponent(endpoint)}';
 final session = NotifierProvider<Session, Data>(Session.new);
 String language = 'ar';
 String tr(String ar, String fr) => language == 'ar' ? ar : fr;
@@ -33,8 +35,8 @@ String errorText(Object e) {
         tr('تعذر إتمام العملية', 'Opération impossible');
   }
   return tr(
-    'تعذر الاتصال، تحقق من الشبكة وأعد المحاولة',
-    'Connexion impossible. Réessayez.',
+    'تعذّر الاتصال بميزان. يُرجى المحاولة مرة أخرى.',
+    'Impossible de se connecter à Mizan. Veuillez réessayer.',
   );
 }
 
@@ -58,7 +60,12 @@ class Session extends Notifier<Data> {
   Future<void> boot() async {
     if (state['loading'] != true) update({'loading': true, 'error': null});
     if (kReleaseMode && !endpoint.startsWith('https://')) {
-      state = {'error': 'HTTPS'};
+      state = {
+        'error': tr(
+          'تعذّر إنشاء اتصال آمن بميزان.',
+          'Impossible d’établir une connexion sécurisée à Mizan.',
+        ),
+      };
       return;
     }
     try {
@@ -66,7 +73,7 @@ class Session extends Notifier<Data> {
       final h = (await dio.get('health')).data;
       update({'support': h['support'], 'maintenance': h['maintenance']});
       if (!h['maintenance']) {
-        refresh = await storage.read(key: 'refresh');
+        refresh = await storage.read(key: refreshStorageKey);
         remember = refresh != null;
         if (remember) await rotate();
       }
@@ -80,7 +87,10 @@ class Session extends Notifier<Data> {
     if (data['user']['role'] != 'LAWYER') throw StateError('role');
     access = data['access'];
     refresh = data['refresh'];
-    await storage.write(key: 'refresh', value: remember ? refresh : null);
+    await storage.write(
+      key: refreshStorageKey,
+      value: remember ? refresh : null,
+    );
     language = data['user']['lang'];
     await storage.write(key: 'lang', value: language);
     update({'user': data['user'], 'loading': false, 'error': null});
@@ -157,7 +167,7 @@ class Session extends Notifier<Data> {
   Future<void> clear() async {
     access = null;
     refresh = null;
-    await storage.delete(key: 'refresh');
+    await storage.delete(key: refreshStorageKey);
     state = {'support': state['support']};
   }
 

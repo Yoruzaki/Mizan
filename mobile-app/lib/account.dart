@@ -344,7 +344,7 @@ class _AccountState extends ConsumerState<Account> {
                                   const SizedBox(height: 10),
                                   const Center(
                                     child: Text(
-                                      'Mizan   ·   1.1.0',
+                                      'Mizan',
                                       textDirection: TextDirection.ltr,
                                       style: TextStyle(
                                         color: muted,
@@ -524,7 +524,7 @@ class _AccountState extends ConsumerState<Account> {
                   ),
                   support(contact),
                   if (contact.isNotEmpty) Center(child: caption(contact)),
-                  Center(child: caption('Mizan · 1.1.0')),
+                  const UpdateSettings(),
                 ],
               ),
             ),

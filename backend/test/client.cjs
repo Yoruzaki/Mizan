@@ -56,6 +56,7 @@ function client() {
     return data;
   }
   return {
+    delete: (p, s) => call("DELETE", p, undefined, s),
     submit: (b, k, s) => call("POST", "requests", b, s, k),
     post: (p, b, s) => call("POST", p, b, s),
     get: (p, s) => call("GET", p, undefined, s),

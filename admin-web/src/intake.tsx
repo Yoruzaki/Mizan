@@ -18,7 +18,7 @@ type Props = { catalog: Record<string, Row[]>; onSaved: (id: string) => void };
 export function ClerkIntake(props: Props) {
   const policy = useData("settings");
   const [open, setOpen] = useState(false);
-  if (!policy.data?.clerkIntake) return null;
+  if (!policy.data?.clerkIntake || !props.catalog.departments.length) return null;
   return (
     <div className="bar mb-5">
       <Button onClick={() => setOpen(true)}>
@@ -47,7 +47,7 @@ function IntakeForm({
   const departments = c.departments.filter(
     (v) => v.isActive && v.courtId === values.courtId,
   );
-  const department = departments.find((v) => v.id === values.departmentId);
+  const department = departments.find(v => v.code === "GENERAL-" + values.courtId) ?? (departments.length === 1 ? departments[0] : undefined);
   const types = c.types.filter(
     (v) =>
       v.isActive &&
@@ -117,7 +117,9 @@ function IntakeForm({
   async function submit() {
     wait(true);
     report("");
-    const { departmentId, typeId, caseNumber, concernedPersonName } = values;
+    const { typeId, caseNumber, concernedPersonName } = values;
+    const departmentId = department?.id;
+    if (!departmentId) { report(t("المحكمة غير متاحة", "Tribunal indisponible")); wait(false); return; }
     const registrationNumber = optional("registrationNumber");
     try {
       if (!review) {
@@ -199,7 +201,7 @@ function IntakeForm({
               </p>
               <p>
                 {name(courts.find((v) => v.id === values.courtId))} ·{" "}
-                {name(department)} · {name(type)}
+                {name(type)}
               </p>
               <dl className="fields">
                 {Object.keys(fieldNames)
@@ -265,11 +267,9 @@ function IntakeForm({
               <h3>{t("بيانات الطلب", "Détails de la demande")}</h3>
               <div className="fields">
                 {select("court", courts, {
-                  departmentId: "",
                   typeId: "",
                   reason: "",
                 })}
-                {select("department", departments, { typeId: "", reason: "" })}
                 {select("type", types, { reason: "" })}
                 {field("caseNumber", true)}
                 {field("concernedPersonName", true)}

@@ -12,7 +12,8 @@ import { DateTime } from "luxon";
 import { z } from "zod";
 import argon from "argon2";
 export const db = new PrismaClient(),
-  prod = process.env.NODE_ENV === "production";
+  prod = process.env.NODE_ENV === "production",
+  pilot = process.env.NODE_ENV === "pilot";
 export type Tx = Prisma.TransactionClient;
 export type Actor = Request & { user: User; sid: string; cid: string };
 export const roles = (...roles: (Role | "PUBLIC" | "PASSWORD")[]) =>
@@ -116,6 +117,11 @@ export const policy = z
     orgAr: str.default("إدارة الطلبات"),
     orgFr: str.default("Gestion des demandes"),
     support: z.string().max(150).default(""),
+    appDownloadUrl: z.url({protocol: /^https$/}).max(1000).refine(value => {
+      if (!URL.canParse(value)) return false;
+      const url = new URL(value);
+      return !url.username && !url.password;
+    }).default("https://mizan.auresnix.com/downloads/Mizan-Pilot.apk"),
     defaultProvince: id.nullish(),
     retentionDays: z.number().int().positive().nullish(),
     landscape: z.boolean().default(false),
@@ -145,11 +151,24 @@ export const policy = z
       .default(["number", "case", "lawyer", "person", "type", "hearing"]),
   })
   .strict();
+export const provinceCode = "40";
+export const courtIntakeCode = (courtId: string) => "GENERAL-" + courtId;
+export async function createCourtIntake(tx: Tx, courtId: string) {
+  const types = await tx.requestType.findMany({select: {id: true}});
+  return tx.department.create({data: {
+    courtId, code: courtIntakeCode(courtId), nameAr: "الطلبات العامة", nameFr: "Demandes générales",
+    departmentRequestTypedepartment: {create: types.map(t => ({typeId: t.id}))},
+  }});
+}
+export async function khenchelaId(tx: Tx = db) {
+  const row = await tx.province.findUniqueOrThrow({where: {code: provinceCode}, select: {id: true}});
+  return row.id;
+}
 export async function settings(tx: Tx = db) {
-  return policy.parse(
-    (await tx.systemSetting.findUnique({ where: { key: "policy" } }))?.value ??
-      {},
-  );
+  const [row, defaultProvince] = await Promise.all([
+    tx.systemSetting.findUnique({where: {key: "policy"}}), khenchelaId(tx),
+  ]);
+  return {...policy.parse(row?.value ?? {}), defaultProvince};
 }
 export const scope = (r: Actor): Prisma.RequestWhereInput =>
   r.user.role === "ADMIN"
