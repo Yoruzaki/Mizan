@@ -45,9 +45,8 @@ export const password = (v: string) =>
     parallelism: 1,
   });
 export const secret = () => randomBytes(18).toString("base64url");
-const temporaryAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
 export const temporaryPassword = () =>
-  Array.from({ length: 10 }, () => temporaryAlphabet[randomInt(temporaryAlphabet.length)]).join("");
+  Array.from({ length: 8 }, () => randomInt(10).toString()).join("");
 export function seal(value: string) {
   const iv = randomBytes(12),
     c = createCipheriv(

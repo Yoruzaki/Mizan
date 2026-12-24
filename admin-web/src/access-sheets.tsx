@@ -84,7 +84,7 @@ export function AccessSheets({ entries }: { entries: Row[] }) {
         add(
           credentials,
           "small",
-          e.temporary ? t("كلمة المرور المؤقتة", "Mot de passe temporaire") : t("كلمة المرور", "Mot de passe"),
+          e.temporary ? t("رمز الدخول المؤقت · 8 أرقام", "Code d’accès temporaire · 8 chiffres") : t("كلمة المرور", "Mot de passe"),
         );
         if (e.temporary) add(credentials, "code", e.temporary);
         else add(credentials, "p", t("استخدم كلمة المرور الحالية. عند نسيانها تواصل مع الإدارة.", "Utilisez votre mot de passe actuel. En cas d’oubli, contactez l’administration."));

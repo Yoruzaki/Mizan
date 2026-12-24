@@ -53,7 +53,7 @@ test("administration, isolation, processing, import and audit", async (t) => {
         departmentIds,
       })),
     };
-    assert.equal(created.temporary.length, role === "ADMIN" ? 24 : 10);
+    assert.match(created.temporary, role === "ADMIN" ? /^.{24}$/ : /^\d{8}$/);
     return created;
   };
   const a = await create("LAWYER", 1);
@@ -304,7 +304,7 @@ test("administration, isolation, processing, import and audit", async (t) => {
   file.append("policy", "skip");
   const imported = await admin.post("lawyers/import", file);
   assert.equal(imported.credentials.length, 1);
-  assert.equal(imported.credentials[0].temporary.length, 10);
+  assert.match(imported.credentials[0].temporary, /^\d{8}$/);
   const book = new (require("exceljs").Workbook)();
   await book.xlsx.load(await admin.get("lawyers/import/template?format=xlsx"));
   book.worksheets[0].addRow(["000" + suffix, "سارة", "تجريبية", "", "", "", "", "excel" + suffix]);
