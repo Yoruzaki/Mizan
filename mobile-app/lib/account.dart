@@ -289,8 +289,8 @@ class _AccountState extends ConsumerState<Account> {
                                     data,
                                     'username',
                                     tr(
-                                      'رقم التسجيل أو اسم المستخدم',
-                                      'Matricule ou identifiant',
+                                      'اسم المستخدم أو المعرّف الداخلي',
+                                      'Identifiant ou référence interne',
                                     ),
                                     icon: Icons.badge_outlined,
                                     action: TextInputAction.next,
@@ -413,7 +413,7 @@ class _AccountState extends ConsumerState<Account> {
                                 ),
                               ),
                               Text(
-                                "${u['profile']['registrationNumber']}  ·  ${tr('نشط', 'Actif')}",
+                                "${u['username']}  ·  ${tr('نشط', 'Actif')}",
                                 style: const TextStyle(color: gold),
                               ),
                             ],

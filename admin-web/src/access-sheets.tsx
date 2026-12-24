@@ -73,11 +73,6 @@ export function AccessSheets({ entries }: { entries: Row[] }) {
           t("بطاقة الدخول إلى تطبيق المحامي", "Accès à votre espace avocat"),
         );
         add(page, "h2", name(e));
-        add(
-          page,
-          "p",
-          t("رقم التسجيل", "Matricule") + " · " + e.registrationNumber,
-        );
         const credentials = add(page, "section");
         add(credentials, "small", t("اسم المستخدم", "Identifiant"));
         add(credentials, "code", e.username);

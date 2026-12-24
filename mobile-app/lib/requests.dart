@@ -268,10 +268,7 @@ class _RequestFormState extends ConsumerState<RequestForm> {
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      requestHeading(
-                        type,
-                        "${name(u)} · ${u['profile']['registrationNumber']}",
-                      ),
+                      requestHeading(type, "name(u)"),
                       gap,
                       caption(tr('ولاية خنشلة', 'Wilaya de Khenchela')),
                       dropdown(

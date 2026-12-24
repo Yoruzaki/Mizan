@@ -31,7 +31,7 @@ const labels: Record<string, string> = {
   firstNameFr: "الاسم بالفرنسية|Prénom français",
   lastNameFr: "اللقب بالفرنسية|Nom français",
   username: "اسم المستخدم|Identifiant",
-  registrationNumber: "رقم التسجيل|Matricule",
+  registrationNumber: "المعرّف الداخلي|Référence interne",
   phone: "الهاتف|Téléphone",
   email: "البريد الإلكتروني|Courriel",
   code: "الرمز|Code",
@@ -505,7 +505,7 @@ export function Directory({ kind }: { kind: string }) {
       {deleting && <Modal title={t("حذف الحساب", "Supprimer le compte")} close={() => {if (!busy) setDeleting(undefined);}}>
         <p className="mb-4"><strong>{name(deleting)}</strong> · {deleting.username}</p>
         <p>{t("سيُحذف الحساب من قوائم المستخدمين وينتهي الوصول من جميع الأجهزة. تُحتفظ بالطلبات والسجل لأغراض التتبع.", "Le compte sera retiré des listes et son accès sera révoqué sur tous les appareils. Les demandes et l’historique sont conservés pour la traçabilité.")}</p>
-        <p className="mt-3">{t("يبقى اسم المستخدم ورقم التسجيل محجوزين لهذا الحساب.", "L’identifiant et le matricule restent réservés à ce compte.")}</p>
+        <p className="mt-3">{t("يبقى اسم المستخدم والمعرّف الداخلي محجوزين لهذا الحساب.", "L’identifiant et la référence interne restent réservés à ce compte.")}</p>
         {error && <p className="error" role="alert">{error}</p>}
         <div className="bar mt-6">
           <B type="button" variant="outline" disabled={busy} onClick={() => setDeleting(undefined)}>{t("رجوع", "Retour")}</B>

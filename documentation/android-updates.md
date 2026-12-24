@@ -1,6 +1,6 @@
 # Android updates during the pilot
 
-Install منصة المحامي 1.2.3, build 6, from the existing APK download. Android keeps the application data when a compatible update is installed over the current app.
+Install منصة المحامي 1.2.4, build 7, from the existing APK download. Android keeps the application data when a compatible update is installed over the current app.
 
 The app checks for a newer build when it opens and when it returns to the foreground after 30 minutes. A banner offers the download. The profile screen also provides a manual check and release notes. Failed automatic checks leave the app usable. Notifications arrive while the app is open or resumes.
 

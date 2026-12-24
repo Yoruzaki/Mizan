@@ -543,7 +543,7 @@ class _Welcome extends StatelessWidget {
                           const SizedBox(width: 6),
                           Flexible(
                             child: Text(
-                              "${tr('رقم التسجيل', 'Matricule')}  ${user['profile']['registrationNumber']}",
+                              "${tr('اسم المستخدم', 'Identifiant')}  ${user['username']}",
                               style: const TextStyle(
                                 color: Color(0xffd3deea),
                                 fontSize: 13,

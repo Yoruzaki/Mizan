@@ -1,10 +1,10 @@
 # Temporary Mizan pilot on Windows
 
-Use fictional information only. The pilot serves the built dashboard and API from one address. Anyone with the URL can see the login screen. There is no public sign-up. Give each invited tester a separate account and deactivate access when testing ends. Administrator OTP stays enabled.
+The pilot now contains a lawyer contact directory imported at the operator's request from a partially recovered local workbook. It has 353 active lawyer accounts and no requests as of the replacement. Anyone with the URL can see the login screen, but there is no public sign-up. Give each lawyer only their own private invitation sheet and deactivate access when testing ends. Administrator OTP stays enabled. Do not enter real judicial cases until hosting, retention and processing have been approved.
 
 ## Local services
 
-The current pilot is published at https://mizan.auresnix.com. Download its Android build from https://mizan.auresnix.com/downloads/Mizan-Pilot.apk. The Android download is a debug build for invited testers. Give it no real judicial information. Build artifacts and credentials are excluded from Git.
+The current pilot is published at https://mizan.auresnix.com. Download its Android build from https://mizan.auresnix.com/downloads/Mizan-Pilot.apk. The Android download is a debug build. Build artifacts, the private invitation PDFs and credentials are excluded from Git.
 
 The pilot court catalog follows the [Khenchela court council's venue list](https://cour-khenchela.mjustice.dz/): five courts and the Aïn Touila branch. The [council description](https://cour-khenchela.mjustice.dz/%D8%A7%D9%84%D8%AA%D8%B9%D8%B1%D9%8A%D9%81_%D8%A8%D8%A7%D9%84%D9%85%D8%AC%D9%84%D8%B3) also mentions the Babar branch as awaiting installation; it is present but inactive, so lawyers cannot select it. The Court of Assizes page is not modeled as a separate intake venue. Confirm the authorized operational list before handling real requests.
 
@@ -12,7 +12,7 @@ On the current pilot PC, the `Mizan Pilot Online` scheduled task starts the data
 
 Use PowerShell 7 in the repository root. The pilot uses Node, PostgreSQL 16 and Chrome on this PC. It reads the compiled files from `backend/dist` and `admin-web/dist`. Stop the pilot before replacing either build. The separate pilot database listens on 127.0.0.1 port 55439 and the application listens on 127.0.0.1 port 3186. Keep the PC awake and connected while testers use it.
 
-Run each command in its own process as shown. The first preparation creates a private PostgreSQL cluster, runs migrations and creates fictional accounts. Subsequent preparations apply pending migrations. A missing account file on a populated installation requires recovery, not reseeding.
+Run each command in its own process as shown. The first preparation creates a private PostgreSQL cluster, runs migrations and creates starter accounts. Subsequent preparations apply pending migrations. A missing account file on a populated installation requires recovery, not reseeding. Never rerun the seed on the current directory.
 
 ```powershell
 pwsh -NoProfile -File scripts/pilot.ps1 Prepare
@@ -52,4 +52,4 @@ Verify the public HTTPS certificate and health endpoint, dashboard assets, authe
 
 ## Retirement or migration
 
-Stop the connector and retire the pilot DNS record and tunnel when testing ends. Remove the `Mizan Pilot Online` scheduled task when retiring this PC. Use the [deployment and backup guide](operations.md) for approved infrastructure. Create a fresh production database and new keys. Do not promote pilot credentials, fictional requests or trial settings to production. This temporary pilot does not configure an automated backup service.
+Stop the connector and retire the pilot DNS record and tunnel when testing ends. Remove the `Mizan Pilot Online` scheduled task when retiring this PC. Use the [deployment and backup guide](operations.md) for approved infrastructure. Create a fresh production database and new keys. Do not promote pilot credentials or trial settings to production. This temporary pilot does not configure an automated backup service. A local pre-replacement database backup is stored in the restricted pilot operator directory; arrange approved encrypted backups before using the directory operationally.
