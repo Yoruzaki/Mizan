@@ -6,7 +6,7 @@ Use fictional information only. The pilot serves the built dashboard and API fro
 
 The current pilot is published at https://mizan.auresnix.com. Download its Android build from https://mizan.auresnix.com/downloads/Mizan-Pilot.apk. The Android download is a debug build for invited testers. Give it no real judicial information. Build artifacts and credentials are excluded from Git.
 
-After a PC restart, open Start-Mizan-Online.cmd from this repository to start the database, API and tunnel. This pilot does not start automatically at Windows sign-in. The app requires an internet connection and a pilot account. Local development accounts and sessions belong to a separate database.
+On the current pilot PC, the `Mizan Pilot Online` scheduled task starts the database, API and tunnel when the pilot's Windows user signs in. If that task is unavailable, open Start-Mizan-Online.cmd from this repository. The PC must be on and signed in for the mobile app to connect. The app requires an internet connection and a pilot account. Local development accounts and sessions belong to a separate database.
 
 Use PowerShell 7 in the repository root. The pilot uses Node, PostgreSQL 16 and Chrome on this PC. It reads the compiled files from `backend/dist` and `admin-web/dist`. Stop the pilot before replacing either build. The separate pilot database listens on 127.0.0.1 port 55439 and the application listens on 127.0.0.1 port 3186. Keep the PC awake and connected while testers use it.
 
@@ -50,4 +50,4 @@ Verify the public HTTPS certificate and health endpoint, dashboard assets, authe
 
 ## Retirement or migration
 
-Stop the connector and retire the pilot DNS record and tunnel when testing ends. Use the [deployment and backup guide](operations.md) for approved infrastructure. Create a fresh production database and new keys. Do not promote pilot credentials, fictional requests or trial settings to production. This temporary pilot does not configure an automated backup service or automatic startup at Windows sign-in.
+Stop the connector and retire the pilot DNS record and tunnel when testing ends. Remove the `Mizan Pilot Online` scheduled task when retiring this PC. Use the [deployment and backup guide](operations.md) for approved infrastructure. Create a fresh production database and new keys. Do not promote pilot credentials, fictional requests or trial settings to production. This temporary pilot does not configure an automated backup service.
