@@ -47,8 +47,8 @@ String errorText(Object e) {
         tr('تعذر إتمام العملية', 'Opération impossible');
   }
   return tr(
-    'تعذّر الاتصال بميزان. يُرجى المحاولة مرة أخرى.',
-    'Impossible de se connecter à Mizan. Veuillez réessayer.',
+    'تعذّر الاتصال بمنصة المحامي. يُرجى المحاولة مرة أخرى.',
+    'Impossible de se connecter à la plateforme de l’avocat. Veuillez réessayer.',
   );
 }
 
@@ -74,8 +74,8 @@ class Session extends Notifier<Data> {
     if (kReleaseMode && !endpoint.startsWith('https://')) {
       state = {
         'error': tr(
-          'تعذّر إنشاء اتصال آمن بميزان.',
-          'Impossible d’établir une connexion sécurisée à Mizan.',
+          'تعذّر إنشاء اتصال آمن بمنصة المحامي.',
+          'Impossible d’établir une connexion sécurisée à la plateforme de l’avocat.',
         ),
       };
       return;

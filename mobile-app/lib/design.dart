@@ -149,13 +149,13 @@ class Brand extends StatelessWidget {
 }
 
 Widget wordmark(double size) => Text(
-  tr('ميزان', 'Mizan'),
+  tr('منصة المحامي', 'Plateforme de l’avocat'),
   style: TextStyle(
-    fontSize: size,
+    fontSize: size * (language == 'ar' ? .78 : .55),
     color: Colors.white,
     fontWeight: FontWeight.w800,
     height: 1.35,
-    letterSpacing: language == 'ar' ? 0 : -.8,
+    letterSpacing: language == 'ar' ? 0 : -.4,
   ),
 );
 
@@ -266,8 +266,8 @@ Widget field(
     ),
     validator: (v) => required && (v ?? '').trim().isEmpty
         ? tr('حقل مطلوب', 'Champ obligatoire')
-        : key == 'next' && (v?.length ?? 0) < 12
-        ? tr('12 حرفا على الأقل', '12 caractères minimum')
+        : key == 'next' && (v?.length ?? 0) < 8
+        ? tr('8 أحرف على الأقل', '8 caractères minimum')
         : null,
     onChanged: (v) => data[key] = v,
   ),

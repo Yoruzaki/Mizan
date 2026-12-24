@@ -1,4 +1,4 @@
-# ميزان · Mizan
+# منصة المحامي · Plateforme de l’avocat
 Bilingual administrative request coordination for Khenchela. A receipt records administrative handling only. No judicial decision or official electronic filing is implied. Use fictional data until institutional approval and deployment verification.
 
 | Component | Implementation |

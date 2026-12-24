@@ -1,5 +1,5 @@
 import { bootstrap } from "./bootstrap";
-import { db, password, secret, settings, createCourtIntake } from "./core";
+import { db, password, temporaryPassword, settings, createCourtIntake } from "./core";
 import { sampleLawyers, sampleClerks, sampleAdmin, sampleCourts, createSampleRequests } from "./sample-fixtures";
 import { writeFileSync } from "fs";
 async function seed() {
@@ -48,7 +48,7 @@ async function seed() {
   for (let i = 0; i < sampleLawyers.length + sampleClerks.length; i++) {
     const clerk = i >= sampleLawyers.length,
       username = clerk ? "clerk" + (i - sampleLawyers.length + 1) : "lawyer" + (i + 1),
-      temporary = secret(),
+      temporary = temporaryPassword(),
       sample = clerk ? sampleClerks[i - sampleLawyers.length] : sampleLawyers[i],
       firstName = sample[0],
       lastName = sample[1];

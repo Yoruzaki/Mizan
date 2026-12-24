@@ -18,7 +18,7 @@ import {
   db,
   fail,
   str,
-  secret,
+  temporaryPassword,
   password,
   audit,
   page,
@@ -211,7 +211,7 @@ export class Imports {
       digest: string;
     }[] = [];
     for (const item of valid) {
-      const temporary = secret();
+      const temporary = temporaryPassword();
       credentials.push({
         ...item,
         temporary,

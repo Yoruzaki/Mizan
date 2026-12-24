@@ -1,10 +1,10 @@
 # Android updates during the pilot
 
-Install Mizan 1.2.0, build 3, once from the existing APK download. Earlier builds do not have an update checker. Android keeps the application data when a compatible update is installed over the current app.
+Install منصة المحامي 1.2.3, build 6, from the existing APK download. Android keeps the application data when a compatible update is installed over the current app.
 
 The app checks for a newer build when it opens and when it returns to the foreground after 30 minutes. A banner offers the download. The profile screen also provides a manual check and release notes. Failed automatic checks leave the app usable. Notifications arrive while the app is open or resumes.
 
-Download opens the phone browser. Open the downloaded APK and approve Android’s installation prompt. Android may request permission to install apps from that browser. The update takes effect after installation and reopening Mizan.
+Download opens the phone browser. Open the downloaded APK and approve Android’s installation prompt. Android may request permission to install apps from that browser. The update takes effect after installation and reopening منصة المحامي.
 
 ## Publish from this Windows pilot server
 

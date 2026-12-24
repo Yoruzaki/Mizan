@@ -92,8 +92,7 @@ class _UpdateHostState extends ConsumerState<UpdateHost>
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Text(
-                      tr('تحديث متاح', 'Mise à jour disponible') +
-                          ' · ${release['version']}',
+                      '${tr('تحديث متاح', 'Mise à jour disponible')} · ${release['version']}',
                       style: const TextStyle(fontWeight: FontWeight.bold),
                     ),
                     Wrap(
@@ -193,7 +192,9 @@ class UpdateSettings extends ConsumerWidget {
               style: const TextStyle(fontWeight: FontWeight.bold),
             ),
             if (installed != null)
-              Text('Mizan ${installed.version} (${installed.buildNumber})'),
+              Text(
+                '${tr('منصة المحامي', 'Plateforme de l’avocat')} ${installed.version} (${installed.buildNumber})',
+              ),
             if (status.isLoading) const LinearProgressIndicator(),
             if (status.hasError)
               Text(
@@ -211,7 +212,7 @@ class UpdateSettings extends ConsumerWidget {
               ),
             if (release != null) ...[
               Text(
-                tr('إصدار جديد', 'Nouvelle version') + ' ${release['version']}',
+                '${tr('إصدار جديد', 'Nouvelle version')} ${release['version']}',
               ),
               Text(release[language == 'ar' ? 'notesAr' : 'notesFr'] ?? ''),
               Text(

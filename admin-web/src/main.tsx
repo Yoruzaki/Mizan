@@ -49,7 +49,7 @@ function Brand() {
   return (
     <div className="brand">
       <Scale size={37} strokeWidth={1.6} />
-      <strong>{t("ميزان", "Mizan")}</strong>
+      <strong>{t("منصة المحامي", "Plateforme de l’avocat")}</strong>
     </div>
   );
 }
@@ -82,8 +82,8 @@ function Password({
       {forced && (
         <p>
           {t(
-            "تم تسجيل الدخول. أدخل كلمة المرور المؤقتة نفسها في الحقل الأول، ثم اختر كلمة مرور جديدة من 12 حرفًا على الأقل.",
-            "Connexion réussie. Saisissez à nouveau le mot de passe temporaire dans le premier champ, puis choisissez un nouveau mot de passe d’au moins 12 caractères.",
+            "تم تسجيل الدخول. أدخل كلمة المرور المؤقتة نفسها في الحقل الأول، ثم اختر كلمة مرور جديدة من 8 أحرف على الأقل.",
+            "Connexion réussie. Saisissez à nouveau le mot de passe temporaire dans le premier champ, puis choisissez un nouveau mot de passe d’au moins 8 caractères.",
           )}
         </p>
       )}
@@ -93,10 +93,10 @@ function Password({
       </label>
       <label>
         {t(
-          "كلمة المرور الجديدة (12 حرفا على الأقل)",
-          "Nouveau mot de passe (12 caractères minimum)",
+          "كلمة المرور الجديدة (8 أحرف على الأقل)",
+          "Nouveau mot de passe (8 caractères minimum)",
         )}
-        <input required minLength={12} type="password" name="next" />
+        <input required minLength={8} type="password" name="next" />
       </label>
       <Button>{t("حفظ", "Enregistrer")}</Button>
     </form>

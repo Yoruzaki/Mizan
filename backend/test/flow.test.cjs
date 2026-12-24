@@ -23,10 +23,14 @@ test("administration, isolation, processing, import and audit", async (t) => {
     if (user.mustChangePassword)
       await c.post("auth/change-password", {
         current: a.temporary,
-        next: randomUUID(),
+        next: a.otp ? randomUUID() : randomUUID().replaceAll("-", "").slice(0, 8),
       });
   }
   await login(admin, accounts[0]);
+  const mixedPdf = await admin.post("reports/pdf", { lang: "ar" });
+  assert.equal(mixedPdf.subarray(0, 4).toString(), "%PDF");
+  if (process.env.MIZAN_PDF_INSPECT)
+    require("fs").writeFileSync(process.env.MIZAN_PDF_INSPECT, mixedPdf);
   assert.deepEqual(await client().get("settings/android-release"), {enabled:false});
   const release = {enabled:true, build:3, version:"1.2.0", url:"https://example.invalid/app.apk", notesAr:"تحديث", notesFr:"Mise à jour"};
   await client().patch("settings/android-release", release, 401);
@@ -38,7 +42,7 @@ test("administration, isolation, processing, import and audit", async (t) => {
 
   const create = async (role, i, departmentIds = []) => {
     const username = "test" + suffix + i;
-    return {
+    const created = {
       username,
       ...(await admin.post("users", {
         username,
@@ -49,6 +53,8 @@ test("administration, isolation, processing, import and audit", async (t) => {
         departmentIds,
       })),
     };
+    assert.equal(created.temporary.length, role === "ADMIN" ? 24 : 10);
+    return created;
   };
   const a = await create("LAWYER", 1);
   const provinceId = (await admin.get("provinces"))[0].id;
@@ -296,10 +302,9 @@ test("administration, isolation, processing, import and audit", async (t) => {
   assert.equal(preview.preview[1].status, "duplicate");
   file.append("confirm", preview.digest);
   file.append("policy", "skip");
-  assert.equal(
-    (await admin.post("lawyers/import", file)).credentials.length,
-    1,
-  );
+  const imported = await admin.post("lawyers/import", file);
+  assert.equal(imported.credentials.length, 1);
+  assert.equal(imported.credentials[0].temporary.length, 10);
   const book = new (require("exceljs").Workbook)();
   await book.xlsx.load(await admin.get("lawyers/import/template?format=xlsx"));
   book.worksheets[0].addRow(["000" + suffix, "سارة", "تجريبية", "", "", "", "", "excel" + suffix]);

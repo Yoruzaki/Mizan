@@ -342,11 +342,13 @@ class _AccountState extends ConsumerState<Account> {
                                   gap,
                                   Center(child: support(contact)),
                                   const SizedBox(height: 10),
-                                  const Center(
+                                  Center(
                                     child: Text(
-                                      'Mizan',
-                                      textDirection: TextDirection.ltr,
-                                      style: TextStyle(
+                                      tr(
+                                        'منصة المحامي',
+                                        'Plateforme de l’avocat',
+                                      ),
+                                      style: const TextStyle(
                                         color: muted,
                                         fontSize: 11,
                                         letterSpacing: 1.1,
@@ -436,8 +438,8 @@ class _AccountState extends ConsumerState<Account> {
                         if (pass) ...[
                           caption(
                             tr(
-                              'اختر كلمة مرور جديدة من 12 حرفًا على الأقل.',
-                              'Choisissez au moins 12 caractères.',
+                              'اختر كلمة مرور جديدة من 8 أحرف على الأقل.',
+                              'Choisissez au moins 8 caractères.',
                             ),
                           ),
                           password,

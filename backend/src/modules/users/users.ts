@@ -16,6 +16,7 @@ import {
   safe,
   fail,
   secret,
+  temporaryPassword,
   password,
   khenchelaId,
   seal,
@@ -205,7 +206,7 @@ export class Users {
   }
   @Post() async create(@Req() r: Actor) {
     const role = z.enum(Role).parse(r.body.role),
-      temp = secret(),
+      temp = role === "ADMIN" ? secret() : temporaryPassword(),
       otp = role === "ADMIN" ? new Secret().base32 : undefined,
       b = person.parse(r.body),
       digest = await password(temp);
@@ -227,8 +228,9 @@ export class Users {
     };
   }
   @Post(":id/reset") async reset(@Param("id") key: string, @Req() r: Actor) {
-    const temporary = secret(),
-      userId = id.parse(key);
+    const userId = id.parse(key),
+      target = await db.user.findUniqueOrThrow({ where: { id: userId, deletedAt: null }, select: { role: true } }),
+      temporary = target.role === "ADMIN" ? secret() : temporaryPassword();
     await db.$transaction([
       db.user.update({
         where: { id: userId, deletedAt: null },

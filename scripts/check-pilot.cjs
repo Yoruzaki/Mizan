@@ -29,7 +29,7 @@ function call(route, expected, body, headers = {}) {
 }
 async function run() {
   const html = (await call('/', 200)).text;
-  assert(html.includes('Mizan'));
+  assert(html.includes('Plateforme de l’avocat'));
   const assets = [...html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)];
   assert(assets.length >= 2);
   for (const [, asset] of assets) await call(asset, 200);

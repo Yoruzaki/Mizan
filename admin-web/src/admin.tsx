@@ -735,7 +735,7 @@ export function Imports() {
               variant="outline"
               onClick={() =>
                 api(url + "/template?format=" + f).then((b) =>
-                  save(b, "Mizan-avocats." + f),
+                  save(b, "Mahami-avocats." + f),
                 ).catch(e => notify(String(e)))
               }
             >

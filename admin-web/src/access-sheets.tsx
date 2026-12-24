@@ -9,11 +9,11 @@ const sheetStyle = `
   *{box-sizing:border-box} body{margin:0;color:#14283f;font:12pt/1.6 Arial,sans-serif}
   article{break-after:page;page-break-after:always} article:last-child{break-after:auto;page-break-after:auto}
   header{border-block-end:2pt solid #bc9653;padding-block:5mm;display:flex;justify-content:space-between;align-items:center}
-  header strong{font-size:23pt} header span,small{color:#526578;font-size:10pt}
+  header strong{font-size:15pt;line-height:1.2;max-width:55%} header span,small{color:#526578;font-size:10pt}
   h1{font-size:24pt;line-height:1.25;margin:14mm 0 3mm} h2{font-size:16pt;margin:2mm 0}
   section{margin:8mm 0;padding:6mm 8mm;border:1pt solid #b9c7d4;border-inline-start:4pt solid #b4914e;border-radius:3mm}
   code{display:block;direction:ltr;text-align:start;font: bold 16pt/1.6 monospace;overflow-wrap:anywhere}
-  aside{display:flex;align-items:center;gap:6mm} aside img{width:43mm;height:43mm;flex-shrink:0} aside>div{min-width:0} header span{max-width:65%} h2,header span,p{overflow-wrap:anywhere} p{margin:2mm 0}
+  aside{display:flex;align-items:center;gap:6mm} aside img{width:43mm;height:43mm;flex-shrink:0} aside>div{min-width:0} header span{max-width:42%} h2,header span,p{overflow-wrap:anywhere} p{margin:2mm 0}
   .url{direction:ltr;unicode-bidi:isolate;font-size:9pt;overflow-wrap:anywhere}
   footer{border-block-start:1pt solid #cbd4db;margin-top:10mm;padding-top:4mm;color:#526578;font-size:10pt}
 `;
@@ -65,7 +65,7 @@ export function AccessSheets({ entries }: { entries: Row[] }) {
         const article = add(doc.body, "article"), page = add(article, "div");
         page.className = "sheet";
         const header = add(page, "header");
-        add(header, "strong", t("ميزان", "Mizan"));
+        add(header, "strong", t("منصة المحامي", "Plateforme de l’avocat"));
         add(header, "span", t(settings.orgAr, settings.orgFr));
         add(
           page,

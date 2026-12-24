@@ -284,7 +284,7 @@ export class Auth {
     const { current, next } = z
       .object({
         current: z.string().max(200),
-        next: z.string().min(12).max(200),
+        next: z.string().min(8).max(200),
       })
       .parse(r.body);
     if (current === next || !(await argon.verify(r.user.passwordHash, current)))

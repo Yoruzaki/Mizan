@@ -475,7 +475,7 @@ export function Requests({
       else
         save(
           result,
-          "Mizan-" + today() + (format === "excel" ? ".xlsx" : ".pdf"),
+          "Mahami-" + today() + (format === "excel" ? ".xlsx" : ".pdf"),
         );
       cache.invalidateQueries({ queryKey: ["reports"] });
     } catch (e) {
