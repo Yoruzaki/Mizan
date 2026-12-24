@@ -6,6 +6,8 @@ Use fictional information only. The pilot serves the built dashboard and API fro
 
 The current pilot is published at https://mizan.auresnix.com. Download its Android build from https://mizan.auresnix.com/downloads/Mizan-Pilot.apk. The Android download is a debug build for invited testers. Give it no real judicial information. Build artifacts and credentials are excluded from Git.
 
+The pilot court catalog follows the [Khenchela court council's venue list](https://cour-khenchela.mjustice.dz/): five courts and the Aïn Touila branch. The [council description](https://cour-khenchela.mjustice.dz/%D8%A7%D9%84%D8%AA%D8%B9%D8%B1%D9%8A%D9%81_%D8%A8%D8%A7%D9%84%D9%85%D8%AC%D9%84%D8%B3) also mentions the Babar branch as awaiting installation; it is present but inactive, so lawyers cannot select it. The Court of Assizes page is not modeled as a separate intake venue. Confirm the authorized operational list before handling real requests.
+
 On the current pilot PC, the `Mizan Pilot Online` scheduled task starts the database, API and tunnel when the pilot's Windows user signs in. If that task is unavailable, open Start-Mizan-Online.cmd from this repository. The PC must be on and signed in for the mobile app to connect. The app requires an internet connection and a pilot account. Local development accounts and sessions belong to a separate database.
 
 Use PowerShell 7 in the repository root. The pilot uses Node, PostgreSQL 16 and Chrome on this PC. It reads the compiled files from `backend/dist` and `admin-web/dist`. Stop the pilot before replacing either build. The separate pilot database listens on 127.0.0.1 port 55439 and the application listens on 127.0.0.1 port 3186. Keep the PC awake and connected while testers use it.

@@ -454,7 +454,7 @@ export function Directory({ kind }: { kind: string }) {
             )}
             <Fields keys={keys} x={x} set={set} c={c} />
             {clerk && <section className="assign-courts">
-              <h3>{t("المحاكم المسندة", "Tribunaux affectés")}</h3>
+              <h3>{t("المحاكم والفروع المسندة", "Tribunaux et annexes affectés")}</h3>
               {c.courts.map(court => {
                 const sections = c.departments.filter(d => d.courtId === court.id);
                 const assigned = sections.filter(d => x.departmentIds.includes(d.id)).length;

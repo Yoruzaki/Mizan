@@ -15,8 +15,15 @@ test("fictional pilot seed has bilingual Algerian profiles and intended roles", 
     p.registrationNumber.startsWith("PILOT-KH-"),
   ));
   assert.equal(await db.request.count(), 20);
-  assert.equal(await db.court.count(), 6);
-  assert.equal(await db.department.count(), 6);
-  assert.ok((await db.court.findMany()).every((c) => c.nameAr && c.nameFr));
+  assert.equal(await db.court.count(), 7);
+  assert.equal(await db.court.count({ where: { isActive: true } }), 6);
+  assert.equal(await db.department.count(), 7);
+  const courts = await db.court.findMany({ orderBy: { code: "asc" } });
+  assert.deepEqual(courts.map((c) => c.nameAr), [
+    "محكمة خنشلة", "محكمة ششار", "محكمة قايس", "محكمة أولاد رشاش",
+    "محكمة بوحمامة", "فرع عين الطويلة", "فرع بابار",
+  ]);
+  assert.ok(courts.every((c) => c.nameFr));
+  assert.equal(courts[6].isActive, false);
   await db.$disconnect();
 });

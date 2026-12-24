@@ -35,7 +35,7 @@ export class Statistics {
               db.user.count({ where: { deletedAt: null, role: "LAWYER" } }),
               db.user.count({ where: { deletedAt: null, role: "LAWYER", isActive: true } }),
               db.user.count({ where: { deletedAt: null, role: "CLERK" } }),
-              db.court.count(),
+              db.court.count({ where: { isActive: true } }),
               db.department.count(),
             ])
           : null,

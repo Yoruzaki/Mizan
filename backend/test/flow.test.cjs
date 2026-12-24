@@ -85,6 +85,10 @@ test("administration, isolation, processing, import and audit", async (t) => {
   await clerk.patch("settings/android-release", release, 403);
   await login(blocked, await create("CLERK", 3, [d2]));
   await login(law, a, true);
+  const pendingBranch = (await admin.get("courts")).find((court) => court.code === "C6");
+  assert.equal(pendingBranch?.nameAr, "فرع بابار");
+  assert.equal(pendingBranch.isActive, false);
+  assert.ok(!(await law.get("courts")).some((court) => court.id === pendingBranch.id));
   await login(other, await create("LAWYER", 4), true);
   const generalClerk = client();
   await login(generalClerk, await create("CLERK", 5, [d1, d2, general.id]));

@@ -24,12 +24,13 @@ export const sampleClerks = [
 export const sampleAdmin = ["أمين", "بلحاج", "Amine", "Belhadj"] as const;
 
 export const sampleCourts = [
-  ["محكمة خنشلة", "Tribunal de Khenchela"],
-  ["محكمة بوحمامة", "Tribunal de Bouhmama"],
-  ["محكمة ششار", "Tribunal de Chechar"],
-  ["محكمة أولاد رشاش", "Tribunal d'Ouled Rechache"],
-  ["محكمة عين طويلة", "Tribunal d'Aïn Touila"],
-  ["محكمة قايس", "Tribunal de Kaïs"],
+  ["محكمة خنشلة", "Tribunal de Khenchela", true],
+  ["محكمة ششار", "Tribunal de Chechar", true],
+  ["محكمة قايس", "Tribunal de Kaïs", true],
+  ["محكمة أولاد رشاش", "Tribunal d'Ouled Rechache", true],
+  ["محكمة بوحمامة", "Tribunal de Bouhmama", true],
+  ["فرع عين الطويلة", "Annexe judiciaire d'Aïn Touila", true],
+  ["فرع بابار", "Annexe judiciaire de Babar", false],
 ] as const;
 
 const concernedPeople = [

@@ -31,7 +31,7 @@ export function ClerkOverview() {
       <Link key={path} to={"/clerk/"+path}><Icon size={21}/><span>{label}</span><strong>{value}</strong><ChevronRight className="greffe-arrow" size={17}/></Link>
     )}</div>
     <div className="greffe-columns">
-      <section className="panel"><h2>{t("المحاكم المسندة إليّ", "Mes tribunaux")}</h2>
+      <section className="panel"><h2>{t("المحاكم والفروع المسندة إليّ", "Mes tribunaux et annexes")}</h2>
         {courts.data?.length ? courts.data.map((court: Row) =>
           <Link className="greffe-line" key={court.id} to={"/clerk/requests?courtId="+court.id}>
             <Landmark/><div><strong>{name(court)}</strong><p>{t("عرض الطلبات", "Consulter les demandes")}</p></div><ChevronRight className="greffe-arrow"/>

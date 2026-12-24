@@ -117,7 +117,7 @@ export function Overview() {
           {[
             t("محامون نشطون", "Avocats actifs"),
             t("أمناء الضبط", "Greffiers"),
-            t("محاكم", "Tribunaux"),
+            t("محاكم وفروع نشطة", "Tribunaux et annexes actifs"),
             t("أقسام", "Sections"),
           ].map((l, i) => (
             <span key={l}>

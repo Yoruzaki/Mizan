@@ -36,11 +36,13 @@ async function seed() {
       data: {
         nameAr: sampleCourts[i][0],
         nameFr: sampleCourts[i][1],
+        isActive: sampleCourts[i][2],
         code: "C" + i,
         provinceId: province.id,
       },
     });
-    deps.push(await createCourtIntake(db, court.id));
+    const intake = await createCourtIntake(db, court.id);
+    if (court.isActive) deps.push(intake);
   }
   const lawyers = [];
   for (let i = 0; i < sampleLawyers.length + sampleClerks.length; i++) {
