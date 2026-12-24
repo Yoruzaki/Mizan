@@ -22,6 +22,21 @@ void main() {
     FlutterSecureStorage.setMockInitialValues({});
     language = 'ar';
   });
+  test('lawyer name follows Arabic and French language', () {
+    final user = {
+      'firstName': 'سليم',
+      'lastName': 'بن عيسى',
+      'profile': {
+        'firstNameAr': 'سليم',
+        'lastNameAr': 'بن عيسى',
+        'firstNameFr': 'Selim',
+        'lastNameFr': 'Ben Aïssa',
+      },
+    };
+    expect(name(user), 'سليم بن عيسى');
+    language = 'fr';
+    expect(name(user), 'Selim Ben Aïssa');
+  });
   for (final lang in ['ar', 'fr']) {
     testWidgets('Connection failure and retry in $lang', (tester) async {
       FlutterSecureStorage.setMockInitialValues({
@@ -321,7 +336,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(calls, contains('notifications?page=1&limit=10'));
     expect(find.text('إشعار 0'), findsOneWidget);
-    await tester.scrollUntilVisible(find.text('1 / 2'), 500, scrollable: find.byType(Scrollable).first);
+    await tester.scrollUntilVisible(
+      find.text('1 / 2'),
+      500,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('1 / 2'), findsOneWidget);
     await tester.tap(find.byIcon(Icons.arrow_forward));
     await tester.pumpAndSettle();

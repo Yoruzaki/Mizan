@@ -15,9 +15,21 @@ final refreshStorageKey = 'refresh.${Uri.encodeComponent(endpoint)}';
 final session = NotifierProvider<Session, Data>(Session.new);
 String language = 'ar';
 String tr(String ar, String fr) => language == 'ar' ? ar : fr;
-String name(dynamic x) => x == null
-    ? '—'
-    : x[tr('nameAr', 'nameFr')] ?? "${x['firstName']} ${x['lastName']}";
+String name(dynamic x) {
+  if (x == null) return '—';
+  final labelled = x[tr('nameAr', 'nameFr')];
+  if (labelled != null) return labelled;
+  final profile = x['profile'];
+  if (profile != null) {
+    final parts = [
+      profile[tr('firstNameAr', 'firstNameFr')],
+      profile[tr('lastNameAr', 'lastNameFr')],
+    ].whereType<String>().where((part) => part.isNotEmpty).toList();
+    if (parts.isNotEmpty) return parts.join(' ');
+  }
+  return "${x['firstName']} ${x['lastName']}";
+}
+
 String stamp(String input) => DateFormat('dd/MM/yyyy HH:mm').format(
   tz.TZDateTime.from(DateTime.parse(input), tz.getLocation('Africa/Algiers')),
 );

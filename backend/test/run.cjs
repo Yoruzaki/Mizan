@@ -16,6 +16,7 @@ async function run() {
   try {
     node("node_modules/prisma/build/index.js", "migrate", "deploy");
     node("dist/seed.js");
+    if (!process.argv.includes("--load")) node("--test", "test/fixtures.test.cjs");
     node(
       "--test",
       "--test-concurrency=1",

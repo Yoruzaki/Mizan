@@ -11,6 +11,9 @@ export const t = (ar: string, fr: string) =>
   document.documentElement.lang === "ar" ? ar : fr;
 export const name = (r?: Row) =>
   r?.[t("nameAr", "nameFr")] ||
+  (r?.profile &&
+    [r.profile[t("firstNameAr", "firstNameFr")], r.profile[t("lastNameAr", "lastNameFr")]]
+      .filter(Boolean).join(" ")) ||
   [r?.firstName, r?.lastName].join(" ").trim() ||
   "—";
 export const when = (s?: string) =>

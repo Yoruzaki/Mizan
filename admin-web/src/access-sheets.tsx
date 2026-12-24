@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { Printer } from "lucide-react";
 import { Button } from "./components/ui/button";
-import { api, notify, t, type Row } from "./api";
+import { api, name, notify, t, type Row } from "./api";
 
 const sheetStyle = `
 
@@ -72,7 +72,7 @@ export function AccessSheets({ entries }: { entries: Row[] }) {
           "h1",
           t("بطاقة الدخول إلى تطبيق المحامي", "Accès à votre espace avocat"),
         );
-        add(page, "h2", [e.firstName, e.lastName].filter(Boolean).join(" "));
+        add(page, "h2", name(e));
         add(
           page,
           "p",
@@ -136,7 +136,7 @@ export function AccessSheets({ entries }: { entries: Row[] }) {
       {entries.length > 1 && <details className="w-full">
         <summary>{t("اختيار الدعوات", "Choisir les invitations")} ({list.length}/{entries.length})</summary>
         <label className="check my-3"><input type="checkbox" checked={list.length === entries.length} onChange={e=>exclude(e.target.checked ? [] : entries.map(e=>e.username))}/>{t("اختيار الكل", "Tout sélectionner")}</label>
-        <div className="max-h-48 overflow-auto">{entries.map(e=><label className="check my-2" key={e.username}><input type="checkbox" checked={!excluded.includes(e.username)} onChange={event=>exclude(event.target.checked ? excluded.filter(v=>v!==e.username) : [...excluded,e.username])}/>{e.firstName} {e.lastName} · {e.username}</label>)}</div>
+        <div className="max-h-48 overflow-auto">{entries.map(e=><label className="check my-2" key={e.username}><input type="checkbox" checked={!excluded.includes(e.username)} onChange={event=>exclude(event.target.checked ? excluded.filter(v=>v!==e.username) : [...excluded,e.username])}/>{name(e)} · {e.username}</label>)}</div>
       </details>}
       <Button type="button" disabled={busy || !list.length} onClick={print}>
         <Printer size={16} />

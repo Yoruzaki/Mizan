@@ -1,6 +1,6 @@
 import { bootstrap } from "./bootstrap";
 import { db, password, secret, settings, createCourtIntake } from "./core";
-import { randomUUID } from "crypto";
+import { sampleLawyers, sampleClerks, sampleAdmin, sampleCourts, createSampleRequests } from "./sample-fixtures";
 import { writeFileSync } from "fs";
 async function seed() {
   if (
@@ -10,6 +10,10 @@ async function seed() {
     throw Error("Development only");
   const accounts = [await bootstrap()];
   const admin = await db.user.findFirstOrThrow();
+  await db.user.update({
+    where: { id: admin.id },
+    data: { firstName: sampleAdmin[0], lastName: sampleAdmin[1] },
+  });
   const province = await db.province.findUniqueOrThrow({where: {code: "40"}});
   const types = await db.requestType.createManyAndReturn({
     data: [
@@ -27,49 +31,25 @@ async function seed() {
     ],
   });
   const deps = [];
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < sampleCourts.length; i++) {
     const court = await db.court.create({
       data: {
-        nameAr: "محكمة " + ["الندى", "النور", "الأفق"][i],
-        nameFr: "Tribunal " + ["Rosée", "Lumière", "Horizon"][i],
+        nameAr: sampleCourts[i][0],
+        nameFr: sampleCourts[i][1],
         code: "C" + i,
         provinceId: province.id,
       },
     });
-    await createCourtIntake(db, court.id);
-    for (let j = 0; j < 2; j++)
-      deps.push(
-        await db.department.create({
-          data: {
-            courtId: court.id,
-            code: "D" + i + j,
-            nameAr: ["القسم المدني", "قسم الأسرة"][j],
-            nameFr: ["Section civile", "Famille"][j],
-            departmentRequestTypedepartment: {
-              create: types.map((t) => ({ typeId: t.id })),
-            },
-          },
-        }),
-      );
+    deps.push(await createCourtIntake(db, court.id));
   }
   const lawyers = [];
-  for (let i = 0; i < 14; i++) {
-    const clerk = i >= 10,
-      username = clerk ? "clerk" + (i - 9) : "lawyer" + (i + 1),
+  for (let i = 0; i < sampleLawyers.length + sampleClerks.length; i++) {
+    const clerk = i >= sampleLawyers.length,
+      username = clerk ? "clerk" + (i - sampleLawyers.length + 1) : "lawyer" + (i + 1),
       temporary = secret(),
-      firstName = [
-        "ليان",
-        "سليم",
-        "نور",
-        "أنيس",
-        "سارة",
-        "أمين",
-        "ريم",
-        "مهدي",
-        "هبة",
-        "رامي",
-      ][i % 10],
-      lastName = "تجريبي " + (i + 1);
+      sample = clerk ? sampleClerks[i - sampleLawyers.length] : sampleLawyers[i],
+      firstName = sample[0],
+      lastName = sample[1];
     const u = await db.user.create({
       data: {
         username,
@@ -82,7 +62,9 @@ async function seed() {
             create: {
               firstNameAr: firstName,
               lastNameAr: lastName,
-              registrationNumber: "demo-" + i,
+              firstNameFr: sample[2],
+              lastNameFr: sample[3],
+              registrationNumber: "PILOT-KH-" + String(i + 1).padStart(3, "0"),
               provinceId: province.id,
             },
           },
@@ -92,8 +74,10 @@ async function seed() {
     accounts.push({ username, temporary, otp: "" });
     if (!clerk) lawyers.push(u);
     else {
-      const courtIds = deps.filter((_, j) => j % 4 === i - 10).map(d => d.courtId);
-      const assignedDepartments = await db.department.findMany({where: {courtId: {in: courtIds}}});
+      const clerkIndex = i - sampleLawyers.length;
+      const assignedDepartments = deps.filter((_, j) =>
+        clerkIndex === 0 ? j < 3 : j >= 3,
+      );
       await db.clerkAssignment.createMany({
         data: assignedDepartments.map((d) => ({
             clerkId: u.id,
@@ -119,81 +103,7 @@ async function seed() {
       },
     },
   });
-  const ids = [];
-  for (let i = 0; i < 65; i++) {
-    const lawyer = lawyers[i % 10],
-      createdAt = new Date(Date.now() - Math.max(0, i - 12) * 21600000);
-    const status = (
-      ["SUBMITTED", "RECEIVED", "FORWARDED", "PROCESSED", "CANCELLED"] as const
-    )[i % 5];
-    const request = await db.request.create({
-      data: {
-        createdAt,
-        referenceNumber: "DEMO-" + (1000 + i),
-        lawyerId: lawyer.id,
-        submittedById: lawyer.id,
-        lawyerNameSnapshot: lawyer.firstName + " " + lawyer.lastName,
-        lawyerRegistrationSnapshot: "demo-" + (i % 10),
-        caseNumber: "00" + i + "/26",
-        concernedPersonName: "اسم افتراضي " + i,
-        typeId: types[Math.floor(i / 3) % 2].id,
-        departmentId: deps[i % deps.length].id,
-        status,
-        idempotencyKey: randomUUID(),
-        payloadHash: "demo",
-      },
-    });
-    ids.push(request.id);
-    await db.requestHistory.create({
-      data: {
-        createdAt,
-        requestId: request.id,
-        actorId: lawyer.id,
-        newStatus: "SUBMITTED",
-      },
-    });
-    if (status === "FORWARDED" || status === "PROCESSED")
-      await db.requestHistory.create({
-        data: {
-          requestId: request.id,
-          actorId: admin.id,
-          previousStatus: "SUBMITTED",
-          newStatus: "RECEIVED",
-        },
-      });
-    if (status !== "SUBMITTED")
-      await db.requestHistory.create({
-        data: {
-          requestId: request.id,
-          actorId: admin.id,
-          previousStatus:
-            status === "FORWARDED" || status === "PROCESSED"
-              ? "RECEIVED"
-              : "SUBMITTED",
-          newStatus: status,
-          changeReason: "Demo",
-        },
-      });
-    await db.notification.create({
-      data: {
-        userId: lawyer.id,
-        notificationType: status,
-        relatedRequestId: request.id,
-        title: "تحديث الطلب",
-        message: "Demande mise à jour",
-      },
-    });
-  }
-  await db.reportBatch.create({
-    data: {
-      generatedById: admin.id,
-      reportReference: "DEMO",
-      filterParameters: {},
-      reportBatchRequestreportBatch: {
-        create: ids.slice(0, 4).map((requestId) => ({ requestId })),
-      },
-    },
-  });
+  await createSampleRequests(db, admin.id, lawyers, deps, types);
   writeFileSync(
     process.env.ACCOUNTS || "accounts.local",
     JSON.stringify(accounts, null, 2),
