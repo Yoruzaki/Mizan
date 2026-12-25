@@ -1,8 +1,7 @@
 # Run in a separate Windows PowerShell process for the restricted local pilot.
 param(
     [ValidateSet('Prepare','Start','Stop','Status')][string]$Action = 'Status',
-    [string]$Domain = 'pilot.invalid',
-    [string]$NewDomain = 'mohami40.com',
+    [string]$Domain = 'mohami40.com',
     [string]$PgBin = 'C:\Program Files\PostgreSQL\16\bin'
 )
 $ErrorActionPreference = 'Stop'
@@ -11,8 +10,7 @@ $root = Split-Path -Parent $PSScriptRoot
 $backend = Join-Path $root 'backend'
 $data = Join-Path $base 'data'
 $port = 55439
-$apiPort = 3186
-$newApiPort = 3187
+$apiPort = 3187
 $keyFile = Join-Path $base 'keys.local'
 $adminFile = Join-Path $base 'db-owner.local'
 $accountFile = Join-Path $base 'accounts.local'
@@ -44,7 +42,7 @@ function Test-PilotDatabase {
     return $LASTEXITCODE -eq 0
 }
 if ($Action -eq 'Status') {
-    [pscustomobject]@{ Database=(Test-PilotDatabase); Application=[bool](Get-PilotProcess 'app'); NewApplication=[bool](Get-PilotProcess 'app-new'); Tunnel=[bool](Get-PilotProcess 'tunnel') }
+    [pscustomobject]@{ Database=(Test-PilotDatabase); Application=[bool](Get-PilotProcess 'app'); LegacyApplication=[bool](Get-PilotProcess 'app-new'); Tunnel=[bool](Get-PilotProcess 'tunnel') }
     exit
 }
 if ($Action -eq 'Stop') {
@@ -55,17 +53,12 @@ if ($Action -eq 'Stop') {
     if (Test-PilotDatabase) { & $pg -D $data -w stop -m fast; Assert-Exit 'Database stop' }
     exit
 }
-foreach ($hostName in @($Domain,$NewDomain)) {
-    if ($hostName -notmatch '^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$') { throw 'Supply a DNS name only' }
-}
-if ($Domain -eq $NewDomain) { throw 'Pilot hostnames must differ' }
+if ($Domain -notmatch '^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$') { throw 'Supply a DNS name only' }
 if (Get-PilotProcess 'tunnel') { throw 'Stop the existing pilot tunnel before restarting' }
 $config = Join-Path $base 'tunnel.yml'
 if ($Action -eq 'Start' -and (Test-Path -LiteralPath $config)) {
-    foreach ($hostName in @($Domain,$NewDomain)) {
-        $rule = '^\s*-?\s*hostname:\s*' + [regex]::Escape($hostName) + '\s*$'
-        if ($hostName -eq 'pilot.invalid' -or !(Select-String -LiteralPath $config -Pattern $rule -Quiet)) { throw 'Tunnel hostname mismatch' }
-    }
+    $rule = '^\s*-?\s*hostname:\s*' + [regex]::Escape($Domain) + '\s*$'
+    if ($Domain -eq 'pilot.invalid' -or !(Select-String -LiteralPath $config -Pattern $rule -Quiet)) { throw 'Tunnel hostname mismatch' }
 }
 if (!(Test-Path -LiteralPath $pg)) { throw 'PostgreSQL binaries missing' }
 if (!(Test-Path -LiteralPath $base)) {
@@ -161,14 +154,10 @@ function Start-PilotApp([string]$Name,[string]$HostName,[int]$AppPort) {
     if (!$ready) { Stop-Process -InputObject $proc; throw "$Name health check failed" }
     Write-Output "Pilot ready on 127.0.0.1:$AppPort for $HostName"
 }
-try {
-    Start-PilotApp 'app' $Domain $apiPort
-    Start-PilotApp 'app-new' $NewDomain $newApiPort
-} catch {
-    foreach ($name in 'app-new','app') {
-        $running = Get-PilotProcess $name
-        if ($running) { Stop-Process -InputObject $running }
-    }
+try { Start-PilotApp 'app' $Domain $apiPort }
+catch {
+    $running = Get-PilotProcess 'app'
+    if ($running) { Stop-Process -InputObject $running }
     throw
 }
 foreach ($variable in 'DATABASE_URL','JWT_SECRET','MFA_KEY','DOTENV_CONFIG_PATH') {

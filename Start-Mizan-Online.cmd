@@ -8,9 +8,8 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
-pwsh.exe -NoProfile -File scripts\pilot.ps1 Start -Domain mizan.auresnix.com
+pwsh.exe -NoProfile -File scripts\pilot.ps1 Start -Domain mohami40.com
 echo.
 echo Mizan pilot: https://mohami40.com
-echo Legacy Android clients: https://mizan.auresnix.com
 echo Keep this PC awake and connected to the internet.
 pause

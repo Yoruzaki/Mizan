@@ -4,31 +4,31 @@ The pilot now contains a lawyer contact directory imported at the operator's req
 
 ## Local services
 
-The current pilot is published at https://mohami40.com. Download its Android build from https://mohami40.com/downloads/Mizan-Pilot.apk. The previous hostname, https://mizan.auresnix.com, remains available for already-installed Android clients during migration. The Android download is a debug build. Build artifacts, the private invitation PDFs and credentials are excluded from Git.
+The current pilot is published at https://mohami40.com. Download its Android build from https://mohami40.com/downloads/Mizan-Pilot.apk. The former Mizan hostname is retired. Phones running a build configured for that former hostname must install build 8 directly from the new address. The Android download is a debug build. Build artifacts, the private invitation PDFs and credentials are excluded from Git.
 
 The pilot court catalog follows the [Khenchela court council's venue list](https://cour-khenchela.mjustice.dz/): five courts and the Aïn Touila branch. The [council description](https://cour-khenchela.mjustice.dz/%D8%A7%D9%84%D8%AA%D8%B9%D8%B1%D9%8A%D9%81_%D8%A8%D8%A7%D9%84%D9%85%D8%AC%D9%84%D8%B3) also mentions the Babar branch as awaiting installation; it is present but inactive, so lawyers cannot select it. The Court of Assizes page is not modeled as a separate intake venue. Confirm the authorized operational list before handling real requests.
 
-On the current pilot PC, the `Mizan Pilot Online` scheduled task starts the database, both hostname-specific API processes and tunnel when the pilot's Windows user signs in. If that task is unavailable, open Start-Mizan-Online.cmd from this repository. The PC must be on and signed in for the mobile app to connect. The app requires an internet connection and a pilot account. Local development accounts and sessions belong to a separate database.
+On the current pilot PC, the `Mizan Pilot Online` scheduled task starts the database, API and tunnel when the pilot's Windows user signs in. If that task is unavailable, open Start-Mizan-Online.cmd from this repository. The PC must be on and signed in for the mobile app to connect. The app requires an internet connection and a pilot account. Local development accounts and sessions belong to a separate database.
 
-Use PowerShell 7 in the repository root. The pilot uses Node, PostgreSQL 16 and Chrome on this PC. It reads the compiled files from `backend/dist` and `admin-web/dist`. Stop the pilot before replacing either build. The separate pilot database listens on 127.0.0.1 port 55439. The legacy and new hostname-specific APIs listen on 127.0.0.1 ports 3186 and 3187 respectively. Keep the PC awake and connected while testers use it.
+Use PowerShell 7 in the repository root. The pilot uses Node, PostgreSQL 16 and Chrome on this PC. It reads the compiled files from `backend/dist` and `admin-web/dist`. Stop the pilot before replacing either build. The separate pilot database listens on 127.0.0.1 port 55439. The API listens on 127.0.0.1 port 3187. Keep the PC awake and connected while testers use it.
 
 Run each command in its own process as shown. The first preparation creates a private PostgreSQL cluster, runs migrations and creates starter accounts. Subsequent preparations apply pending migrations. A missing account file on a populated installation requires recovery, not reseeding. Never rerun the seed on the current directory.
 
 ```powershell
 pwsh -NoProfile -File scripts/pilot.ps1 Prepare
-pwsh -NoProfile -File scripts/pilot.ps1 Start -Domain pilot.invalid
-node scripts/check-pilot.cjs pilot.invalid
+pwsh -NoProfile -File scripts/pilot.ps1 Start -Domain mohami40.com
+node scripts/check-pilot.cjs mohami40.com 3187
 pwsh -NoProfile -File scripts/pilot.ps1 Status
 pwsh -NoProfile -File scripts/pilot.ps1 Stop
 ```
 
-`pilot.invalid` is reserved here for internal checks before a tunnel is configured. The test requests stay on loopback and simulate the proxy headers. Run the additional `--initial` check only on freshly generated accounts before changing any passwords. It signs in locally with two test accounts, signs out and verifies that a password alone cannot sign in as administrator.
+The test requests stay on loopback and simulate the proxy headers. Run the additional `--initial` check only on freshly generated accounts before changing any passwords. It signs in locally with two test accounts, signs out and verifies that a password alone cannot sign in as administrator.
 
 The operator directory `%LOCALAPPDATA%\MizanPilot` contains the private database, keys, run logs and `accounts.local`. Keep this directory out of source control, web assets, shared drives and support messages. The accounts file contains initial temporary credentials, including the administrator enrollment secret. Enroll the administrator privately and give testers only their own credentials. The first login requires a password change. Keep the enrollment secret separate from the password and remove obsolete initial credentials after enrollment. Preserve the account file as an empty JSON array once all temporary credentials have been retired.
 
 ## Connecting an approved hostname
 
-Use a separate named tunnel for this pilot. Do not edit the configuration of other tunnels. Route the legacy hostname to `http://127.0.0.1:3186` and mohami40.com to `http://127.0.0.1:3187`. Each application process expects its configured host, the visitor protocol in `X-Forwarded-Proto` and the client address in `CF-Connecting-IP`. Leave the database, the development API, the Vite server and local admin trial offline. Never forward their ports.
+Use a separate named tunnel for this pilot. Do not edit the configuration of other tunnels. Route mohami40.com to `http://127.0.0.1:3187`. The application expects its configured host, the visitor protocol in `X-Forwarded-Proto` and the client address in `CF-Connecting-IP`. Leave the database, the development API, the Vite server and local admin trial offline. Never forward their ports.
 
 For Cloudflare, follow the [locally managed tunnel guide](https://developers.cloudflare.com/tunnel/features/locally-managed-tunnels/create-local-tunnel/) with an independent tunnel UUID and credentials. Place the pilot configuration in `%LOCALAPPDATA%\MizanPilot\tunnel.yml`. Use the actual hostname and credential path in place of the examples.
 
@@ -36,8 +36,6 @@ For Cloudflare, follow the [locally managed tunnel guide](https://developers.clo
 tunnel: YOUR-PILOT-UUID
 credentials-file: 'C:\path\to\YOUR-PILOT-UUID.json'
 ingress:
-  - hostname: mizan.auresnix.com
-    service: http://127.0.0.1:3186
   - hostname: mohami40.com
     service: http://127.0.0.1:3187
   - service: http_status:404
@@ -50,8 +48,7 @@ The mohami40.com registrar is Squarespace (purchased through Google Workspace). 
 Squarespace currently requires verification of the domain registration email within 15 days of purchase to prevent suspension. The domain owner must open the verification message and complete that step. The DNS switch does not complete this registration requirement.
 
 ```powershell
-pwsh -NoProfile -File scripts/pilot.ps1 Start -Domain mizan.auresnix.com -NewDomain mohami40.com
-node scripts/check-pilot.cjs mizan.auresnix.com 3186
+pwsh -NoProfile -File scripts/pilot.ps1 Start -Domain mohami40.com
 node scripts/check-pilot.cjs mohami40.com 3187
 ```
 

@@ -2,6 +2,8 @@
 
 Install منصة المحامي 1.2.5, build 8, from https://mohami40.com/downloads/Mizan-Pilot.apk. Android keeps the application data when a compatible update is installed over the current app. This build uses mohami40.com; users must sign in again after the server address changes.
 
+The former Mizan hostname has been retired at the operator's request. Builds that still use that hostname cannot check for updates; install build 8 from the direct link above.
+
 The app checks for a newer build when it opens and when it returns to the foreground after 30 minutes. A banner offers the download. The profile screen also provides a manual check and release notes. Failed automatic checks leave the app usable. Notifications arrive while the app is open or resumes.
 
 Download opens the phone browser. Open the downloaded APK and approve Android’s installation prompt. Android may request permission to install apps from that browser. The update takes effect after installation and reopening منصة المحامي.
