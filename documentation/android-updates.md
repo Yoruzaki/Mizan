@@ -1,6 +1,6 @@
 # Android updates during the pilot
 
-Install منصة المحامي 1.2.4, build 7, from the existing APK download. Android keeps the application data when a compatible update is installed over the current app.
+Install منصة المحامي 1.2.5, build 8, from https://mohami40.com/downloads/Mizan-Pilot.apk. Android keeps the application data when a compatible update is installed over the current app. This build uses mohami40.com; users must sign in again after the server address changes.
 
 The app checks for a newer build when it opens and when it returns to the foreground after 30 minutes. A banner offers the download. The profile screen also provides a manual check and release notes. Failed automatic checks leave the app usable. Notifications arrive while the app is open or resumes.
 
@@ -13,7 +13,7 @@ Download opens the phone browser. Open the downloaded APK and approve Android’
 
 ```powershell
 Set-Location mobile-app
-flutter build apk --debug --dart-define=API_URL=https://mizan.auresnix.com/api/v1/
+flutter build apk --debug --dart-define=API_URL=https://mohami40.com/api/v1/
 Set-Location ..
 pwsh -File scripts/publish-android.ps1 -ApkPath mobile-app/build/app/outputs/flutter-apk/app-debug.apk -NotesAr "تحسينات التطبيق" -NotesFr "Améliorations de l’application"
 ```

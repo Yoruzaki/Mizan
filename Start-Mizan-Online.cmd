@@ -10,6 +10,7 @@ if errorlevel 1 (
 )
 pwsh.exe -NoProfile -File scripts\pilot.ps1 Start -Domain mizan.auresnix.com
 echo.
-echo Mizan pilot: https://mizan.auresnix.com
+echo Mizan pilot: https://mohami40.com
+echo Legacy Android clients: https://mizan.auresnix.com
 echo Keep this PC awake and connected to the internet.
 pause

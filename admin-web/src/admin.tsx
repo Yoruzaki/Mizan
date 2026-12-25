@@ -572,7 +572,7 @@ function AndroidRelease() {
   const q = useData("settings/android-release");
   const [draft, set] = useState<Row>(), [busy, wait] = useState(false);
   if (!q.data) return <Empty query={q}/>;
-  const value = draft || {build: 3, version: "1.2.0", url: "https://mizan.auresnix.com/downloads/Mizan-Pilot.apk", notesAr: "", notesFr: "", ...q.data};
+  const value = draft || {build: 3, version: "1.2.0", url: "https://mohami40.com/downloads/Mizan-Pilot.apk", notesAr: "", notesFr: "", ...q.data};
   return <form className="panel" onSubmit={async event => {
     event.preventDefault();
     if (!confirmAction()) return;

@@ -4,11 +4,13 @@ const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
 const domain = process.argv[2] || 'pilot.invalid';
+const port = Number(process.argv[3] || 3186);
+if (![3186, 3187].includes(port)) throw Error('Unexpected pilot port');
 const origin = 'https://' + domain;
 function call(route, expected, body, headers = {}) {
   return new Promise((resolve, reject) => {
     const req = http.request({
-      hostname: '127.0.0.1', port: 3186, path: route, method: body ? 'POST' : 'GET',
+      hostname: '127.0.0.1', port, path: route, method: body ? 'POST' : 'GET',
       headers: {
         Host: domain, Origin: origin, 'X-Forwarded-Proto': 'https',
         'X-Legal-Client': '1', 'Content-Type': 'application/json', ...headers,

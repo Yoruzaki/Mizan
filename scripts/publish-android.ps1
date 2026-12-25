@@ -34,7 +34,7 @@ try {
     if ((Read-Signer $apk) -ne (Read-Signer $destination)) { throw 'The update must use the same signing key as the installed application' }
     if ($NotesAr.Length -gt 1500 -or $NotesFr.Length -gt 1500) { throw 'Release notes must be 1500 characters or fewer' }
     $env:DOTENV_CONFIG_PATH = Join-Path $base 'keys.local'
-    $env:MIZAN_RELEASE = @{enabled=$true;build=$next.Build;version=$next.Version;notesAr=$NotesAr;notesFr=$NotesFr;url='https://mizan.auresnix.com/downloads/Mizan-Pilot.apk'} | ConvertTo-Json -Compress
+    $env:MIZAN_RELEASE = @{enabled=$true;build=$next.Build;version=$next.Version;notesAr=$NotesAr;notesFr=$NotesFr;url='https://mohami40.com/downloads/Mizan-Pilot.apk'} | ConvertTo-Json -Compress
     $env:MIZAN_SOURCE_APK = $apk
     $env:MIZAN_DEST_APK = $destination
     Push-Location (Join-Path $root 'backend')

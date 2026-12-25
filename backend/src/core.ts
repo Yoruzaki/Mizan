@@ -124,7 +124,7 @@ export const policy = z
       if (!URL.canParse(value)) return false;
       const url = new URL(value);
       return !url.username && !url.password;
-    }).default("https://mizan.auresnix.com/downloads/Mizan-Pilot.apk"),
+    }).default("https://mohami40.com/downloads/Mizan-Pilot.apk"),
     defaultProvince: id.nullish(),
     retentionDays: z.number().int().positive().nullish(),
     landscape: z.boolean().default(false),
