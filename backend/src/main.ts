@@ -133,7 +133,7 @@ async function start() {
   if (prod || pilot) app.getHttpAdapter().getInstance().set("trust proxy", 1);
   app.setGlobalPrefix("api/v1");
   app.use(
-    helmet({ contentSecurityPolicy: { directives: { frameSrc: ["'self'", "blob:"] } } }),
+    helmet({ contentSecurityPolicy: { directives: { frameSrc: ["'self'", "blob:"], objectSrc: ["blob:"] } } }),
     ...(pilot ? [pilotGateway(ORIGIN)] : []),
     cookieParser(),
     (r: Actor, res: Response, next: NextFunction) => {

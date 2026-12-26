@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { useSearchParams, Link } from "react-router-dom";
 import {
   RefreshCw,
@@ -438,6 +438,7 @@ export function Requests({
   daily?: boolean;
   reports?: boolean;
 }) {
+  const printFrame = useRef<HTMLIFrameElement>(null);
   const [search] = useSearchParams(),
     [id, open] = useState(search.get("id")),
     [page, set] = useState(1),
@@ -698,7 +699,13 @@ export function Requests({
               preview("");
             }}
           >
-            <iframe title="PDF" src={pdf} width="100%" className="h-[70vh]" />
+            <div className="bar mb-4">
+              <B onClick={() => {printFrame.current?.contentWindow?.focus(); printFrame.current?.contentWindow?.print();}}><Printer size={18}/>{t("طباعة السجل", "Imprimer le registre")}</B>
+              <a className="inline-flex items-center gap-2 rounded-lg border px-4 py-2" href={pdf} target="_blank" rel="noopener noreferrer"><Printer size={18}/>{t("فتح التقرير للطباعة", "Ouvrir pour imprimer")}</a>
+              <a className="inline-flex items-center gap-2 rounded-lg border px-4 py-2" href={pdf} download={"Mohami-registre-" + today() + ".html"}><Download size={18}/>{t("تنزيل التقرير", "Télécharger le rapport")}</a>
+            </div>
+            <p className="mb-3 text-sm">{t("إذا لم تظهر المعاينة، افتح التقرير للطباعة أو نزّله. استخدم زر طباعة السجل.", "Si l’aperçu ne s’affiche pas, ouvrez ou téléchargez le rapport, puis utilisez la commande Imprimer de votre navigateur.")}</p>
+            <iframe ref={printFrame} title={t("معاينة التقرير", "Aperçu du registre")} src={pdf} width="100%" className="h-[70vh]" />
           </Modal>
         )}
       </section>
