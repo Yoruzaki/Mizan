@@ -66,25 +66,12 @@ class _Gate extends ConsumerStatefulWidget {
 }
 
 class _GateState extends ConsumerState<_Gate> {
-  bool entering = false;
-  @override
-  void initState() {
-    super.initState();
-    entering = ref.read(session)['loading'] == true;
-    if (entering) {
-      Future<void>.delayed(const Duration(milliseconds: 850), () {
-        if (mounted) setState(() => entering = false);
-      });
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final s = ref.watch(session);
     if (s['loading'] == true ||
         s['maintenance'] == true ||
-        s['error'] != null ||
-        (entering && motion(context))) {
+        s['error'] != null) {
       return LaunchPanel(state: s);
     }
     final login = s['user'] == null;

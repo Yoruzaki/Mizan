@@ -10,7 +10,7 @@ class Account extends ConsumerStatefulWidget {
 class _AccountState extends ConsumerState<Account> {
   final form = GlobalKey<FormState>();
   final data = <String, dynamic>{};
-  bool show = false, busy = false, remember = false, change = false;
+  bool show = false, busy = false, remember = true, change = false;
   String error = '';
   Future<void> action(Future<void> Function() fn) async {
     if (busy) return;

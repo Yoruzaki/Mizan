@@ -37,6 +37,54 @@ void main() {
     language = 'fr';
     expect(name(user), 'Selim Ben Aïssa');
   });
+  testWidgets('login appears as soon as startup finishes', (tester) async {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(container: container, child: const Mizan()),
+    );
+    expect(find.byType(LaunchPanel), findsOneWidget);
+
+    container.read(session.notifier).update({'loading': false});
+    await tester.pump();
+    expect(find.text('دخول'), findsOneWidget);
+    expect(tester.widget<Checkbox>(find.byType(Checkbox)).value, isTrue);
+  });
+  test('saved login is restored and its rotated token is kept', () async {
+    FlutterSecureStorage.setMockInitialValues({refreshStorageKey: 'old'});
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    final auth = container.read(session.notifier);
+    auth.dio.interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (options, handler) {
+          if (options.path == 'health') {
+            handler.resolve(
+              Response(requestOptions: options, data: {'maintenance': false}),
+            );
+          } else if (options.path == 'auth/refresh') {
+            expect(options.data['refresh'], 'old');
+            handler.resolve(
+              Response(
+                requestOptions: options,
+                data: {
+                  'access': 'new-access',
+                  'refresh': 'new',
+                  'user': lawyer,
+                },
+              ),
+            );
+          } else {
+            fail('Unexpected request: ${options.path}');
+          }
+        },
+      ),
+    );
+    await auth.boot();
+    expect(auth.user, lawyer);
+    expect(auth.access, 'new-access');
+    expect(await auth.storage.read(key: refreshStorageKey), 'new');
+  });
   for (final lang in ['ar', 'fr']) {
     testWidgets('Connection failure and retry in $lang', (tester) async {
       FlutterSecureStorage.setMockInitialValues({

@@ -82,10 +82,14 @@ class Session extends Notifier<Data> {
     }
     try {
       language = await storage.read(key: 'lang') ?? 'ar';
-      final h = (await dio.get('health')).data;
+      final startup = await Future.wait<Object?>([
+        dio.get('health'),
+        storage.read(key: refreshStorageKey),
+      ]);
+      final h = (startup[0] as Response).data;
       update({'support': h['support'], 'maintenance': h['maintenance']});
       if (!h['maintenance']) {
-        refresh = await storage.read(key: refreshStorageKey);
+        refresh = startup[1] as String?;
         remember = refresh != null;
         if (remember) await rotate();
       }
