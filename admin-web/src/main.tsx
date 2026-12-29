@@ -247,6 +247,9 @@ function Login({ done }: { done: (u: Row) => void }) {
         {isSubmitting ? "…" : t("دخول", "Se connecter")}
         <ArrowLeft className="ltr:rotate-180" size={18} />
       </Button>
+      <a href="/privacy/" target="_blank" rel="noopener noreferrer" className="block text-center text-sm underline">
+        {t("سياسة الخصوصية", "Politique de confidentialité")}
+      </a>
     </form>
   );
 }

@@ -143,6 +143,17 @@ class _AccountState extends ConsumerState<Account> {
     icon: const Icon(Icons.headset_mic_outlined, size: 19),
     label: Text(tr('الاتصال بالإدارة', 'Assistance')),
   );
+  Widget privacyLink() => TextButton(
+    onPressed: () async {
+      final uri = Uri.parse(privacyPolicyUrl);
+      if (!await launchUrl(uri, mode: LaunchMode.externalApplication) && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(tr('تعذر فتح سياسة الخصوصية', 'Impossible d’ouvrir la politique de confidentialité'))),
+        );
+      }
+    },
+    child: Text(tr('سياسة الخصوصية', 'Politique de confidentialité')),
+  );
   @override
   Widget build(BuildContext context) {
     final s = ref.watch(session),
@@ -353,6 +364,7 @@ class _AccountState extends ConsumerState<Account> {
                                   ),
                                   gap,
                                   Center(child: support(contact)),
+                                  Center(child: privacyLink()),
                                   const SizedBox(height: 10),
                                   Center(
                                     child: Text(
@@ -548,6 +560,7 @@ class _AccountState extends ConsumerState<Account> {
                     ),
                   ),
                   support(contact),
+                  Center(child: privacyLink()),
                   if (contact.isNotEmpty) Center(child: caption(contact)),
                   const UpdateSettings(),
                 ],

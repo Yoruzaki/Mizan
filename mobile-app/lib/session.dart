@@ -10,6 +10,10 @@ const endpoint = String.fromEnvironment(
   'API_URL',
   defaultValue: 'http://10.0.2.2:3100/api/v1/',
 );
+const privacyPolicyUrl = String.fromEnvironment(
+  'PRIVACY_POLICY_URL',
+  defaultValue: 'https://mohami40.com/privacy/',
+);
 // A build pointed at a new host must never send the previous host's session.
 final refreshStorageKey = 'refresh.${Uri.encodeComponent(endpoint)}';
 final session = NotifierProvider<Session, Data>(Session.new);
