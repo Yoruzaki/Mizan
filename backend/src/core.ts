@@ -111,6 +111,8 @@ export const policy = z
     maintenance: z.boolean().default(false),
     allowEdit: z.boolean().default(false),
     allowCancel: z.boolean().default(false),
+    lawyerNextDayOnly: z.boolean().default(true),
+    lawyerCutoff: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).default("14:30"),
     clerkIntake: z.boolean().default(process.env.NODE_ENV==="development"),
     acknowledge: z.boolean().default(false),
     forward: z.boolean().default(false),

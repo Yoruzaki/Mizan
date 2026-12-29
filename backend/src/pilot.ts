@@ -1,7 +1,7 @@
 import type { RequestHandler } from "express";
 import { isIP } from "node:net";
 import { resolve } from "node:path";
-import { accessSync } from "node:fs";
+import { accessSync, existsSync } from "node:fs";
 
 // A dedicated, loopback-only origin for the fictional-data pilot. The tunnel
 // terminates HTTPS. Never proxy a development API or the Vite development server.
@@ -22,7 +22,7 @@ export function pilotGateway(origin: string): RequestHandler {
     throw new Error("Check pilot configuration");
   accessSync(resolve(root, "index.html"));
   return (req, res, next) => {
-    res.set("Cache-Control", "private, no-store");
+    res.set("Cache-Control", "private, no-store, no-transform");
     res.set("X-Robots-Tag", "noindex, nofollow");
     if (
       req.socket.remoteAddress !== "127.0.0.1" ||
@@ -52,11 +52,19 @@ export function pilotGateway(origin: string): RequestHandler {
       res.sendFile(apk);
       return;
     }
+    if (req.path === "/app") { res.redirect(308, "/app/"); return; }
+    if (req.path.startsWith("/app/")) {
+      const webRoot = resolve(__dirname, "../../mobile-app/build/web");
+      const relative = req.path.slice(5) || "index.html";
+      res.set("Content-Security-Policy", "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; frame-ancestors 'self'");
+      res.sendFile(relative, {root: webRoot, dotfiles: "deny"});
+      return;
+    }
     const page = /^\/(?:index\.html|(?:admin|clerk)(?:\/[a-zA-Z0-9_-]+)*\/?)?$/;
     const asset =
-      /^\/(?:court\.svg|assets\/[a-zA-Z0-9_-]+\.(?:js|css|woff2|png|svg))$/;
+      /^\/(?:court\.svg|guide-greffier\.pdf|assets\/[a-zA-Z0-9_-]+\.(?:js|css|woff2|png|svg))$/;
     if (page.test(req.path)) res.sendFile("index.html", { root });
-    else if (asset.test(req.path)) res.sendFile(req.path.slice(1), { root });
+    else if (asset.test(req.path) && existsSync(resolve(root, req.path.slice(1)))) res.sendFile(req.path.slice(1), { root });
     else res.sendStatus(404);
   };
 }

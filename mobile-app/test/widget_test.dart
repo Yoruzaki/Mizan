@@ -50,6 +50,29 @@ void main() {
     expect(find.text('دخول'), findsOneWidget);
     expect(tester.widget<Checkbox>(find.byType(Checkbox)).value, isTrue);
   });
+  testWidgets(
+    'first password change asks for new password and confirmation only',
+    (tester) async {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      container.read(session.notifier).update({
+        'loading': false,
+        'user': {...lawyer, 'mustChangePassword': true},
+      });
+      await tester.pumpWidget(
+        UncontrolledProviderScope(container: container, child: const Mizan()),
+      );
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.text('كلمة المرور الحالية'), findsNothing);
+      expect(find.text('كلمة المرور الجديدة'), findsOneWidget);
+      expect(find.text('تأكيد كلمة المرور الجديدة'), findsOneWidget);
+      await tester.enterText(find.byKey(const ValueKey('next')), 'abcdefgh');
+      await tester.enterText(find.byKey(const ValueKey('confirm')), 'abcdefgi');
+      await tester.tap(find.text('حفظ'));
+      await tester.pump();
+      expect(find.text('كلمتا المرور غير متطابقتين'), findsOneWidget);
+    },
+  );
   test('saved login is restored and its rotated token is kept', () async {
     FlutterSecureStorage.setMockInitialValues({refreshStorageKey: 'old'});
     final container = ProviderContainer();
@@ -193,6 +216,19 @@ void main() {
     s.dio.interceptors.add(
       InterceptorsWrapper(
         onRequest: (o, h) {
+          if (o.path.startsWith('requests/intake-status')) {
+            h.resolve(
+              Response(
+                requestOptions: o,
+                data: {
+                  'targetDate': '2026-04-06',
+                  'cutoff': '14:30',
+                  'closed': false,
+                },
+              ),
+            );
+            return;
+          }
           keys.add(o.headers['Idempotency-Key']);
           if (keys.length == 1) {
             h.reject(DioException(requestOptions: o));
@@ -216,7 +252,12 @@ void main() {
       'types': [
         {'id': 't', 'nameAr': 'طلب', 'configuration': {}},
       ],
-      'settings': {},
+      'settings': {'lawyerNextDayOnly': true},
+      'intake': {
+        'targetDate': '2026-04-06',
+        'cutoff': '14:30',
+        'closed': false,
+      },
       'provinces': [
         {'id': 'p', 'nameAr': 'ولاية'},
       ],

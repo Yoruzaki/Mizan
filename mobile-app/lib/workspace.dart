@@ -43,6 +43,7 @@ class _ScreenState extends ConsumerState<Screen> {
       },
       if (kind == 'form' || kind == 'history') 'courts': 'courts',
       if (kind == 'form' || kind == 'details') 'settings': 'settings',
+      if (kind == 'form') 'intake': 'requests/intake-status',
     };
     final values = await Future.wait(paths.values.map((path) => a.api(path)));
     return Data.fromIterables(paths.keys, values);

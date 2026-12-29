@@ -59,17 +59,14 @@ function IntakeForm({
   const cfg = type?.configuration ?? {};
   const fieldNames: Record<string, string> = {
     fullName: t("اسم المحامي الكامل", "Nom complet de l’avocat"),
-    country: t("البلد", "Pays"),
-    bar: t("منظمة المحامين", "Barreau"),
     registrationNumber: label("registrationNumber"),
     caseNumber: label("case"),
     concernedPersonName: label("person"),
     hearingDate: label("hearing"),
     reason: t("سبب التأجيل", "Motif du report"),
-    notes: t("ملاحظات", "Notes"),
   };
   function field(k: string, required = false) {
-    const long = k === "notes" || k === "reason";
+    const long = k === "reason";
     const props = {
       name: k,
       required,
@@ -138,9 +135,6 @@ function IntakeForm({
         ? {
             kind: "external",
             fullName: review.fullName,
-            country: optional("country"),
-            bar: optional("bar"),
-            registrationNumber,
           }
         : { kind: "registered", registrationNumber };
       const result = await api(
@@ -153,7 +147,6 @@ function IntakeForm({
           concernedPersonName,
           hearingDate: optional("hearingDate"),
           reason: optional("reason"),
-          notes: optional("notes"),
         },
         "POST",
         true,
@@ -233,8 +226,6 @@ function IntakeForm({
                       ...values,
                       fullName: "",
                       registrationNumber: "",
-                      country: "",
-                      bar: "",
                     });
                     report("");
                   }}
@@ -260,9 +251,7 @@ function IntakeForm({
               </p>
               <div className="fields">
                 {external && field("fullName", true)}
-                {field("registrationNumber", !external)}
-                {external && field("country")}
-                {external && field("bar")}
+                {!external && field("registrationNumber", true)}
               </div>
               <h3>{t("بيانات الطلب", "Détails de la demande")}</h3>
               <div className="fields">
@@ -279,7 +268,6 @@ function IntakeForm({
                 )}
                 {(cfg.reason || cfg.requireReason) &&
                   field("reason", cfg.requireReason)}
-                {field("notes", cfg.requireNotes)}
               </div>
               {department?.deadline && (
                 <p>

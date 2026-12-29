@@ -458,6 +458,9 @@ export function Requests({
   const q = useData("requests?" + params({ ...filter, page })),
     rows: Row[] = q.isError ? [] : q.data?.items || [],
     history = useData("reports", reports);
+  const clerkPolicy = useData("settings", !admin);
+  const selectedCourt = filter.courtId || (c.courts.length === 1 ? c.courts[0].id : "");
+  const intake = useData("requests/intake-status?courtId=" + selectedCourt, !admin && !!selectedCourt);
   function update(x: Row) {
     set(1);
     select([]);
@@ -484,6 +487,29 @@ export function Requests({
     } finally {
       wait(false);
     }
+  }
+  async function receiveSelected() {
+    if (!all && !ids.length) return;
+    if (!confirm(t("استلام الطلبات المحددة؟", "Réceptionner les demandes sélectionnées ?"))) return;
+    wait(true);
+    try {
+      const result = await api("requests/bulk-acknowledge", all ? Object.fromEntries(new URLSearchParams(params(filter))) : { ids }, "POST");
+      notify(t(`تم استلام ${result.received} طلب`, `${result.received} demande(s) réceptionnée(s)`));
+      select([]);
+      every(false);
+      cache.invalidateQueries();
+    } catch (e) { notify(String(e)); }
+    finally { wait(false); }
+  }
+  async function closeTomorrow() {
+    if (!selectedCourt || !confirm(t("إغلاق استقبال طلبات الغد لهذه المحكمة؟", "Clôturer les demandes pour demain dans ce tribunal ?"))) return;
+    wait(true);
+    try {
+      await api("requests/intake-close", { courtId: selectedCourt }, "POST");
+      notify(t("أُغلق استقبال طلبات الغد", "Les demandes pour demain sont clôturées"));
+      cache.invalidateQueries({ queryKey: ["requests/intake-status?courtId=" + selectedCourt] });
+    } catch (e) { notify(String(e)); }
+    finally { wait(false); }
   }
   return (
     <>
@@ -582,6 +608,8 @@ export function Requests({
           )}
         </div>
         <div className="bar clerk-toolbar">
+          {!admin && !reports && clerkPolicy.data?.acknowledge && <B disabled={busy || (!all && !ids.length)} onClick={receiveSelected}><CheckCheck size={18}/>{t("استلام المحدد", "Réceptionner la sélection")}</B>}
+          {!admin && !reports && <B variant="outline" disabled={busy || !selectedCourt || intake.data?.closed} onClick={closeTomorrow}>{intake.data?.closed ? t("طلبات الغد مغلقة", "Demandes de demain closes") : t("إغلاق طلبات الغد", "Clôturer les demandes de demain")}</B>}
           <B variant="outline" onClick={() => q.refetch()}>
             <RefreshCw />
             {t("تحديث", "Actualiser")}
@@ -619,7 +647,7 @@ export function Requests({
             }}
           />
           {t("تحديد كل النتائج", "Toutes les lignes")} ({q.data?.total || 0}) ·{" "}
-          {t("للتصدير", "À exporter")} {ids.length || q.data?.total || 0}
+          {t(admin ? "للتصدير" : "للاستلام أو التصدير", admin ? "À exporter" : "À réceptionner ou exporter")} {ids.length || q.data?.total || 0}
         </label>
         {!rows.length ? (
           <Empty query={q} />

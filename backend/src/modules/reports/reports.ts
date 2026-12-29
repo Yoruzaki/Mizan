@@ -81,7 +81,7 @@ export class Reports {
           "المرجع",
           "رقم القضية",
           "المحامي",
-          "المعني",
+          "الطرف",
           "الطلب",
           "الجلسة",
           "الملاحظات",
@@ -187,7 +187,7 @@ export class Reports {
             .map(
               ([code, title], i) =>
                 '<section style="grid-column:' +
-                (i === 0 ? 2 : 1) +
+                (i === 0 ? 1 : 2) +
                 ';grid-row:1" dir="' +
                 direction +
                 '"><h3>' +
@@ -220,8 +220,8 @@ export class Reports {
           ) +
           "<h3>" +
           (ar
-            ? "قائمة الطلبات الإدارية"
-            : "Liste des demandes administratives") +
+            ? "قائمة التأجيلات والمرافعات"
+            : "Liste des reports et plaidoiries") +
           "</h3>" +
           esc(dateLabel) +
           "</header>" +
@@ -247,8 +247,8 @@ export class Reports {
         const tab = await browser.newPage();
         await tab.setJavaScriptEnabled(false);
         const title = ar
-          ? "قائمة الطلبات الإدارية"
-          : "Liste des demandes administratives";
+          ? "قائمة التأجيلات والمرافعات"
+          : "Liste des reports et plaidoiries";
         const courts = [
           ...new Set(rows.map((x) => name(x.department.court))),
         ].join(" / ");
@@ -313,7 +313,7 @@ export class Reports {
                 const tables = groups.map((group, i) => {
                   const column = doc.createElement("div");
                   column.className = "report-column";
-                  column.style.gridColumn = i === 0 ? "2" : "1";
+                  column.style.gridColumn = i === 0 ? "1" : "2";
                   column.style.gridRow = "1";
                   column.style.direction = doc.documentElement.dir;
                   column.append(group.querySelector("h3").cloneNode(true));

@@ -39,7 +39,7 @@ Map<String, String> get fields => {
   'province': tr('الولاية', 'Wilaya'),
   'court': tr('المحكمة', 'Tribunal'),
   'caseNumber': tr('رقم القضية', 'N° d’affaire'),
-  'concernedPersonName': tr('الاسم الكامل للمعني', 'Personne concernée'),
+  'concernedPersonName': tr('الاسم الكامل للطرف', 'Personne concernée'),
   'hearingDate': tr('تاريخ الجلسة', 'Audience'),
   'reason': tr('سبب التأجيل', 'Motif du report'),
   'notes': tr('ملاحظات', 'Notes'),
@@ -122,7 +122,9 @@ class _RequestFormState extends ConsumerState<RequestForm> {
   late String? court, department;
   String key = const Uuid().v4();
   String error = '';
-  bool busy = false, review = false;
+  bool busy = false, review = false, checkingIntake = false;
+  Data? intake;
+  Timer? intakeRefresh;
   Data? receipt, submitted;
   @override
   void initState() {
@@ -131,9 +133,48 @@ class _RequestFormState extends ConsumerState<RequestForm> {
     for (final k in ['caseNumber', 'concernedPersonName', 'notes', 'reason']) {
       values[k] = old?[k];
     }
-    values['hearingDate'] = old?['hearingDate']?.substring(0, 10);
+    intake = widget.data['intake'];
+    values['hearingDate'] =
+        old?['hearingDate']?.substring(0, 10) ??
+        (widget.data['settings']?['lawyerNextDayOnly'] == false
+            ? null
+            : intake?['targetDate']);
     court = old?['department']['courtId'];
     department = old?['departmentId'];
+    if (old == null) {
+      intakeRefresh = Timer.periodic(
+        const Duration(seconds: 30),
+        (_) => refreshIntake(),
+      );
+    }
+  }
+
+  Future<void> refreshIntake() async {
+    if (busy || receipt != null) return;
+    final selectedCourt = court;
+    try {
+      final result = await ref
+          .read(session.notifier)
+          .api(
+            'requests/intake-status${selectedCourt == null ? '' : '?courtId=$selectedCourt'}',
+          );
+      if (mounted && court == selectedCourt) {
+        setState(() {
+          intake = result as Data;
+          if (widget.data['settings']?['lawyerNextDayOnly'] != false) {
+            values['hearingDate'] = result['targetDate'];
+          }
+        });
+      }
+    } catch (_) {
+      // The submission endpoint still validates the deadline and closure.
+    }
+  }
+
+  @override
+  void dispose() {
+    intakeRefresh?.cancel();
+    super.dispose();
   }
 
   @override
@@ -208,6 +249,9 @@ class _RequestFormState extends ConsumerState<RequestForm> {
             (departments.length == 1 ? departments.first : null);
     final hearing =
         cfg['requireHearing'] == true || dep?['hearingRequired'] == true;
+    final nextDayOnly =
+        old == null && d['settings']?['lawyerNextDayOnly'] != false;
+    final intakeClosed = old == null && intake?['closed'] == true;
     final payload = {
       ...values,
       'departmentId': dep?['id'],
@@ -285,15 +329,45 @@ class _RequestFormState extends ConsumerState<RequestForm> {
                         ),
                         court,
                         fields['court']!,
-                        (v) => setState(() {
-                          court = v;
-                          department = null;
-                        }),
+                        (v) async {
+                          setState(() {
+                            court = v;
+                            department = null;
+                            intake = null;
+                            checkingIntake = true;
+                          });
+                          try {
+                            final status = await ref
+                                .read(session.notifier)
+                                .api('requests/intake-status?courtId=$v');
+                            if (mounted && court == v) {
+                              setState(() {
+                                intake = status as Data;
+                                if (nextDayOnly) {
+                                  values['hearingDate'] = status['targetDate'];
+                                }
+                                error = '';
+                              });
+                            }
+                          } catch (e) {
+                            if (mounted && court == v) {
+                              setState(() => error = errorText(e));
+                            }
+                          } finally {
+                            if (mounted && court == v) {
+                              setState(() => checkingIntake = false);
+                            }
+                          }
+                        },
                       ),
 
                       if (dep?['deadline'] != null)
                         Text(
                           "${tr('آخر وقت', 'Heure limite')} ${dep['deadline']}",
+                        ),
+                      if (nextDayOnly && intake != null)
+                        Text(
+                          "${tr('طلبات الغد حتى', 'Demandes pour demain jusqu’à')} ${intake!['cutoff']}",
                         ),
                     ],
                   ),
@@ -318,33 +392,45 @@ class _RequestFormState extends ConsumerState<RequestForm> {
                         fields['concernedPersonName']!,
                         icon: Icons.person_outline,
                       ),
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(
-                          fields['hearingDate']! + (hearing ? ' *' : ''),
-                        ),
-                        subtitle: Text(
-                          values['hearingDate'] == null
-                              ? tr('اختر تاريخًا', 'Choisir une date')
-                              : shortDate(values['hearingDate']),
-                        ),
-                        leading: const Icon(Icons.event),
-                        onTap: () async {
-                          final v = await pickDate(context);
-                          if (mounted && v != null) {
-                            setState(() => values['hearingDate'] = v);
-                          }
-                        },
-                        trailing: values['hearingDate'] == null
-                            ? const Icon(Icons.expand_more)
-                            : IconButton(
-                                tooltip: tr('مسح التاريخ', 'Effacer la date'),
-                                icon: const Icon(Icons.close),
-                                onPressed: () => setState(
-                                  () => values['hearingDate'] = null,
+                      if (nextDayOnly)
+                        ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: Text("${fields['hearingDate']} *"),
+                          subtitle: Text(
+                            values['hearingDate'] == null
+                                ? '—'
+                                : shortDate(values['hearingDate']),
+                          ),
+                          leading: const Icon(Icons.event_available_outlined),
+                        )
+                      else
+                        ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(
+                            fields['hearingDate']! + (hearing ? ' *' : ''),
+                          ),
+                          subtitle: Text(
+                            values['hearingDate'] == null
+                                ? tr('اختر تاريخًا', 'Choisir une date')
+                                : shortDate(values['hearingDate']),
+                          ),
+                          leading: const Icon(Icons.event),
+                          onTap: () async {
+                            final v = await pickDate(context);
+                            if (mounted && v != null) {
+                              setState(() => values['hearingDate'] = v);
+                            }
+                          },
+                          trailing: values['hearingDate'] == null
+                              ? const Icon(Icons.expand_more)
+                              : IconButton(
+                                  tooltip: tr('مسح التاريخ', 'Effacer la date'),
+                                  icon: const Icon(Icons.close),
+                                  onPressed: () => setState(
+                                    () => values['hearingDate'] = null,
+                                  ),
                                 ),
-                              ),
-                      ),
+                        ),
                       if (cfg['reason'] == true || cfg['requireReason'] == true)
                         field(
                           values,
@@ -373,11 +459,21 @@ class _RequestFormState extends ConsumerState<RequestForm> {
               ],
               gap,
               if (error.isNotEmpty) feedback(error),
+              if (intakeClosed)
+                feedback(
+                  tr(
+                    'أُغلق استقبال طلبات الغد لهذه المحكمة',
+                    'Le dépôt pour demain est clôturé pour ce tribunal',
+                  ),
+                ),
               actionButton(
                 review
                     ? tr('تأكيد وإرسال', 'Confirmer et envoyer')
                     : tr('مراجعة', 'Vérifier'),
-                busy
+                busy ||
+                        checkingIntake ||
+                        intakeClosed ||
+                        (old == null && intake == null)
                     ? null
                     : () async {
                         if (!review) {

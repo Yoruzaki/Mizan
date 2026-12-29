@@ -283,11 +283,15 @@ export class Auth {
   async change(@Req() r: Actor) {
     const { current, next } = z
       .object({
-        current: z.string().max(200),
+        current: z.string().max(200).optional(),
         next: z.string().min(8).max(200),
       })
       .parse(r.body);
-    if (current === next || !(await argon.verify(r.user.passwordHash, current)))
+    if (
+      (await argon.verify(r.user.passwordHash, next)) ||
+      (!r.user.mustChangePassword &&
+        (!current || !(await argon.verify(r.user.passwordHash, current))))
+    )
       fail(400);
     const passwordHash = await password(next);
     await db.$transaction([

@@ -29,6 +29,15 @@ class _AccountState extends ConsumerState<Account> {
 
   Future<void> submit() => action(() async {
     if (!form.currentState!.validate()) return;
+    if (widget.forced && data['next'] != data['confirm']) {
+      setState(
+        () => error = tr(
+          'كلمتا المرور غير متطابقتين',
+          'Les mots de passe ne correspondent pas.',
+        ),
+      );
+      return;
+    }
     FocusScope.of(context).unfocus();
     final a = ref.read(session.notifier);
     if (widget.login) {
@@ -39,7 +48,10 @@ class _AccountState extends ConsumerState<Account> {
       final result = pass
           ? await a.api(
               'auth/change-password',
-              body: {'current': data['password'], 'next': data['next']},
+              body: {
+                if (!widget.forced) 'current': data['password'],
+                'next': data['next'],
+              },
             )
           : await a.api(
               'users/me',
@@ -442,7 +454,7 @@ class _AccountState extends ConsumerState<Account> {
                               'Choisissez au moins 8 caractères.',
                             ),
                           ),
-                          password,
+                          if (!widget.forced) password,
                           field(
                             data,
                             'next',
@@ -450,6 +462,17 @@ class _AccountState extends ConsumerState<Account> {
                             secret: !show,
                             icon: Icons.key_outlined,
                           ),
+                          if (widget.forced)
+                            field(
+                              data,
+                              'confirm',
+                              tr(
+                                'تأكيد كلمة المرور الجديدة',
+                                'Confirmer le nouveau mot de passe',
+                              ),
+                              secret: !show,
+                              icon: Icons.verified_user_outlined,
+                            ),
                         ] else ...[
                           field(
                             data,

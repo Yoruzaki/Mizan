@@ -22,15 +22,20 @@ test("administration, isolation, processing, import and audit", async (t) => {
     ).user;
     if (user.mustChangePassword)
       await c.post("auth/change-password", {
-        current: a.temporary,
         next: a.otp
           ? randomUUID()
           : randomUUID().replaceAll("-", "").slice(0, 8),
       });
   }
   await login(admin, accounts[0]);
+  const initialPolicy = await admin.get("settings");
+  assert.equal(initialPolicy.lawyerCutoff, "14:30");
+  await admin.patch("settings", { ...initialPolicy, lawyerCutoff: "23:59" });
   const mixedPdf = await admin.post("reports/pdf", { lang: "ar" });
   assert.equal(mixedPdf.subarray(0, 4).toString(), "%PDF");
+  const mixedPreview = (await admin.post("reports/preview", { lang: "ar" })).toString();
+  assert.ok(mixedPreview.includes("قائمة التأجيلات والمرافعات"));
+  assert.ok(mixedPreview.includes('grid-column:1;grid-row:1'));
   if (process.env.MIZAN_PDF_INSPECT)
     require("fs").writeFileSync(process.env.MIZAN_PDF_INSPECT, mixedPdf);
   assert.deepEqual(await client().get("settings/android-release"), {
@@ -134,7 +139,9 @@ test("administration, isolation, processing, import and audit", async (t) => {
     typeId,
     caseNumber: "0001/26",
     concernedPersonName: "Fictif",
+    hearingDate: (await law.get("requests/intake-status")).targetDate,
   };
+  await law.submit({ ...payload, hearingDate: "2000-01-01" }, randomUUID(), 400);
   const idempotency = randomUUID();
   const generalRequest = await law.submit(
     { ...payload, departmentId: general.id, caseNumber: "GENERAL-0001" },
@@ -144,6 +151,10 @@ test("administration, isolation, processing, import and audit", async (t) => {
     (await generalClerk.get("requests/" + generalRequest.id)).id,
     generalRequest.id,
   );
+  await blocked.post("requests/bulk-acknowledge", { ids: [generalRequest.id] }, 404);
+  await blocked.post("requests/intake-close", { courtId: secondCourt.id }, 403);
+  assert.equal((await generalClerk.post("requests/bulk-acknowledge", { ids: [generalRequest.id] })).received, 1);
+  assert.equal((await law.get("requests/" + generalRequest.id)).status, "RECEIVED");
   await clerk.get("requests/" + generalRequest.id, 404);
   const item = await law.submit(payload, idempotency),
     path = "requests/" + item.id;
@@ -325,6 +336,9 @@ test("administration, isolation, processing, import and audit", async (t) => {
     assert.deepEqual(await clerk.get(key), []);
   assert.equal((await clerk.get("requests")).total, 0);
   await clerk.get(outsidePath, 404);
+  assert.equal((await generalClerk.post("requests/intake-close", { courtId })).closedByClerk, true);
+  assert.equal((await law.get("requests/intake-status?courtId=" + courtId)).closed, true);
+  await law.submit({ ...payload, caseNumber: "after-close" }, randomUUID(), 409);
   await admin.post("users/bulk", { ids: [a.id], isActive: false });
   await law.get("auth/me", 401);
   await clerk.delete("users/" + a.id, 403);

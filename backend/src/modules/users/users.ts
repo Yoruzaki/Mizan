@@ -1,3 +1,5 @@
+import { readFileSync, existsSync } from "node:fs";
+import { join } from "node:path";
 import { Controller, Get, Post, Patch, Delete, Req, Param } from "@nestjs/common";
 import { Prisma, Role } from "@prisma/client";
 import { Secret } from "otpauth";
@@ -20,6 +22,8 @@ import {
   password,
   khenchelaId,
   seal,
+  unseal,
+  pilot,
   audit,
 } from "../../core";
 export const identifier = str.toLowerCase().regex(/^[\p{L}\p{N}._\/-]+$/u);
@@ -157,18 +161,39 @@ export async function listUsers(r: Actor, role?: Role) {
 }
 @Controller("users")
 export class Users {
-  @Post("invitations") async invitations(@Req() r: Actor) {
-    const {ids} = z.object({ids: z.array(id).min(1).max(1000)}).strict().parse(r.body);
+  @Post("clerks/credentials") async clerkCredentials(@Req() r: Actor) {
+    const { ids } = z.object({ ids: z.array(id).min(1).max(100) }).strict().parse(r.body);
     const selected = [...new Set(ids)];
+    const users = await db.user.findMany({ where: { id: { in: selected }, role: "CLERK", isActive: true, deletedAt: null }, select: { id: true, username: true, firstName: true, lastName: true } });
+    if (users.length !== selected.length) fail(409);
+    const credentials = await Promise.all(users.map(async u => {
+      const temporary = temporaryPassword();
+      return { ...u, temporary, passwordHash: await password(temporary) };
+    }));
+    await db.$transaction(async tx => {
+      for (const entry of credentials) {
+        await tx.user.update({ where: { id: entry.id, role: "CLERK", isActive: true, deletedAt: null }, data: { passwordHash: entry.passwordHash, mustChangePassword: true } });
+        await tx.refreshSession.updateMany({ where: { userId: entry.id, revokedAt: null }, data: { revokedAt: new Date() } });
+        await audit(tx, r, "PASSWORD_RESET", "User", entry.id, { role: "CLERK" });
+      }
+    }, { isolationLevel: "Serializable", timeout: 90000 });
+    return credentials.map(({ username, firstName, lastName, temporary }) => ({ username, firstName, lastName, temporary }));
+  }
+  @Post("invitations") async invitations(@Req() r: Actor) {
+    const input = z.union([z.object({all:z.literal(true)}).strict(),z.object({ids:z.array(id).min(1).max(1000)}).strict()]).parse(r.body);
+    const selected = "ids" in input ? [...new Set(input.ids)] : null;
     return db.$transaction(async tx => {
       const users = await tx.user.findMany({
-        where: {id: {in: selected}, role: "LAWYER", deletedAt: null, isActive: true},
-        select: {username:true,firstName:true,lastName:true,profile:{select:{registrationNumber:true}}},
+        where: {...(selected ? {id:{in:selected}} : {}), role: "LAWYER", deletedAt: null, isActive: true},
+        select: {username:true,firstName:true,lastName:true,passwordHash:true,mustChangePassword:true,profile:{select:{registrationNumber:true}}},
         orderBy: [{lastName:"asc"},{id:"asc"}],
       });
-      if (users.length !== selected.length) fail(409);
+      if (selected && users.length !== selected.length) fail(409);
       await audit(tx,r,"INVITATIONS_PREPARED","User",undefined,{count:users.length});
-      return users.map(u=>({username:u.username,firstName:u.firstName,lastName:u.lastName,registrationNumber:u.profile?.registrationNumber}));
+      const file = pilot && process.env.LOCALAPPDATA ? join(process.env.LOCALAPPDATA, "MizanPilot", "invitation-codes.sealed") : null;
+      const codes: Record<string, {passwordHash: string; temporary: string}> = file && existsSync(file) ? JSON.parse(unseal(readFileSync(file, "utf8"))) : {};
+      return users.map(u=>({username:u.username,firstName:u.firstName,lastName:u.lastName,registrationNumber:u.profile?.registrationNumber,
+        ...(u.mustChangePassword && codes[u.username]?.passwordHash === u.passwordHash ? {temporary:codes[u.username].temporary} : {})}));
     });
   }
   @Delete(":id") async remove(@Req() r: Actor, @Param("id") key: string) {

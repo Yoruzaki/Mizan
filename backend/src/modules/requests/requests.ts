@@ -148,7 +148,7 @@ async function lawyerInfo(
     lawyerRegistrationSnapshot: profile.registrationNumber,
   };
 }
-async function validate(tx: Tx, data: z.infer<typeof form>) {
+async function validate(tx: Tx, data: z.infer<typeof form>, clerkIntake = false) {
   const link = await tx.departmentRequestType.findFirst({
     where: {
       departmentId: data.departmentId,
@@ -169,7 +169,7 @@ async function validate(tx: Tx, data: z.infer<typeof form>) {
     ((cfg.requireHearing || d.hearingRequired) && !data.hearingDate) ||
     (cfg.requireReason && !data.reason) ||
     (!cfg.reason && !cfg.requireReason && data.reason) ||
-    (cfg.requireNotes && !data.notes) ||
+    (cfg.requireNotes && !data.notes && !clerkIntake) ||
     (d.deadline && local().toFormat("HH:mm") > d.deadline)
   )
     fail();
@@ -179,6 +179,38 @@ async function validate(tx: Tx, data: z.infer<typeof form>) {
     notes: data.notes || null,
     reason: data.reason || null,
   };
+}
+const intakeKey = (courtId: string, targetDate: string) =>
+  `lawyer-intake:${courtId}:${targetDate}`;
+export function intakeWindow(now: DateTime, cutoff: string) {
+  return {
+    targetDate: now.plus({ days: 1 }).toISODate()!,
+    cutoff,
+    autoClosed: now.toFormat("HH:mm") >= cutoff,
+  };
+}
+async function intakeStatus(tx: Tx, courtId?: string) {
+  const now = local();
+  const cfg = await settings(tx);
+  const { targetDate, cutoff, autoClosed } = intakeWindow(now, cfg.lawyerCutoff);
+  const closure = courtId
+    ? await tx.systemSetting.findUnique({ where: { key: intakeKey(courtId, targetDate) } })
+    : null;
+  return {
+    targetDate,
+    cutoff,
+    closed: autoClosed || !!closure,
+    closedByClerk: !!closure,
+  };
+}
+async function checkLawyerIntake(tx: Tx, data: z.infer<typeof form>) {
+  const department = await tx.department.findUniqueOrThrow({ where: { id: data.departmentId } });
+  const initial = await intakeStatus(tx, department.courtId);
+  await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtext(${intakeKey(department.courtId, initial.targetDate)}))`;
+  const current = await intakeStatus(tx, department.courtId);
+  if (current.closed) fail(409, "INTAKE_CLOSED");
+  if ((await settings(tx)).lawyerNextDayOnly && data.hearingDate !== current.targetDate)
+    fail(400, "HEARING_TOMORROW");
 }
 const notice = (
   tx: Tx,
@@ -200,6 +232,43 @@ import { LifecycleService, transitionDto } from "./lifecycle.service";
 @roles("ADMIN", "LAWYER", "CLERK")
 export class Requests {
   constructor(private readonly lifecycle: LifecycleService) {}
+  @Get("intake-status") async currentIntake(@Req() r: Actor) {
+    const { courtId } = z.object({ courtId: id.optional() }).parse(r.query);
+    if (courtId) {
+      const court = await db.court.findFirst({
+        where: {
+          id: courtId,
+          isActive: true,
+          ...(r.user.role === "CLERK" && {
+            departmentcourt: { some: { clerkAssignmentdepartment: { some: { clerkId: r.user.id } } } },
+          }),
+        },
+      });
+      if (!court) fail(404);
+    }
+    return intakeStatus(db, courtId);
+  }
+  @roles("CLERK") @Post("intake-close") async closeIntake(@Req() r: Actor) {
+    const { courtId } = z.strictObject({ courtId: id }).parse(r.body);
+    return db.$transaction(async tx => {
+      const assigned = await tx.$queryRaw<{ id: string }[]>`
+        SELECT ca.id FROM "ClerkAssignment" ca
+        JOIN "Department" d ON d.id = ca."departmentId"
+        WHERE ca."clerkId"=${r.user.id}::uuid AND d."courtId"=${courtId}::uuid
+        FOR SHARE OF ca`;
+      if (!assigned.length) fail(403);
+      const status = await intakeStatus(tx, courtId);
+      const key = intakeKey(courtId, status.targetDate);
+      await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtext(${key}))`;
+      await tx.systemSetting.upsert({
+        where: { key },
+        create: { key, value: { closedBy: r.user.id, closedAt: new Date().toISOString() } },
+        update: {},
+      });
+      await audit(tx, r, "LAWYER_INTAKE_CLOSED", "Court", courtId, { targetDate: status.targetDate });
+      return { ...status, closed: true, closedByClerk: true };
+    });
+  }
   @Get(["", "me"]) async list(@Req() r: Actor) {
     const filter = where(r, r.query);
     const [items, total] = await db.$transaction([
@@ -212,6 +281,43 @@ export class Requests {
       db.request.count({ where: filter }),
     ]);
     return { items, total };
+  }
+  @roles("ADMIN", "CLERK") @Post("bulk-acknowledge") async acknowledgeMany(@Req() r: Actor) {
+    const input = filters.parse(r.body);
+    const cfg = await settings();
+    if (r.user.role === "CLERK" && !cfg.acknowledge) fail(403);
+    if (input.ids && !input.ids.length) fail();
+    return db.$transaction(async tx => {
+      const selected = await tx.request.findMany({
+        where: input.ids ? where(r, input) : { AND: [where(r, input), { status: "SUBMITTED" }] },
+        select: { id: true, lawyerId: true, status: true },
+        take: 5001,
+      });
+      if (selected.length > 5000) fail(400);
+      if (input.ids && selected.length !== input.ids.length) fail(404);
+      const matches = selected.filter(x => x.status === "SUBMITTED");
+      if (!matches.length) return { received: 0 };
+      const ids = matches.map(x => x.id);
+      const result = await tx.request.updateMany({
+        where: { id: { in: ids }, status: "SUBMITTED", ...scope(r) },
+        data: { status: "RECEIVED", version: { increment: 1 } },
+      });
+      if (result.count !== ids.length) fail(409);
+      await tx.requestHistory.createMany({
+        data: ids.map(requestId => ({
+          requestId, actorId: r.user.id,
+          previousStatus: "SUBMITTED" as const, newStatus: "RECEIVED" as const,
+        })),
+      });
+      await tx.notification.createMany({
+        data: matches.filter(x => x.lawyerId).map(x => ({
+          userId: x.lawyerId!, relatedRequestId: x.id,
+          notificationType: "RECEIVED", title: "تحديث الطلب", message: "Demande mise à jour",
+        })),
+      });
+      await audit(tx, r, "BULK_ACKNOWLEDGE", "Request", undefined, { count: ids.length });
+      return { received: ids.length };
+    }, { timeout: 60000 });
   }
   @Get(":id") async detail(@Req() r: Actor, @Param("id") key: string) {
     const item = await db.request.findFirstOrThrow({
@@ -271,7 +377,10 @@ export class Requests {
         if (exists.payloadHash !== payloadHash) fail(409);
         return exists;
       }
-      const valid = await validate(tx, data);
+      if (r.user.role === "LAWYER") {
+        await checkLawyerIntake(tx, data);
+      }
+      const valid = await validate(tx, data, r.user.role === "CLERK");
       const info = await lawyerInfo(tx, submittedById, lawyer);
       const { lawyerId } = info;
       const sameLawyer = lawyerId ? { lawyerId } : info;
@@ -343,6 +452,7 @@ export class Requests {
       )
         fail(403);
       if (old.version !== version) fail(409);
+      if (r.user.role === "LAWYER") await checkLawyerIntake(tx, data);
       const next = await validate(tx, data);
       const current = await tx.request.update({
         where: { id: key, version },

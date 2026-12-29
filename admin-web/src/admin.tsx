@@ -49,6 +49,8 @@ const labels: Record<string, string> = {
   isActive: "نشط|Actif",
   allowEdit: "السماح بالتعديل قبل الاستلام|Modification avant réception",
   allowCancel: "السماح بالإلغاء قبل الاستلام|Annulation avant réception",
+  lawyerNextDayOnly: "طلبات المحامي للغد فقط|Demandes avocat pour demain uniquement",
+  lawyerCutoff: "إغلاق استقبال طلبات الغد|Clôture des demandes pour demain",
   acknowledge: "استلام|Réception",
   clerkIntake: "تسجيل طلب نيابة عن محامٍ|Saisie pour un avocat",
   forward: "إحالة|Transmission",
@@ -68,7 +70,7 @@ const labels: Record<string, string> = {
   reference: "المرجع|Référence",
   case: "القضية|Affaire",
   lawyer: "المحامي|Avocat",
-  person: "المعني|Personne",
+  person: "الطرف|Personne",
   type: "النوع|Type",
   hearing: "الجلسة|Audience",
   court: "المحكمة|Tribunal",
@@ -144,7 +146,7 @@ function Fields({
               type={
                 k === "appDownloadUrl" ? "url" : k === "email"
                   ? "email"
-                  : k === "deadline"
+                  : k === "deadline" || k === "lawyerCutoff"
                     ? "time"
                     : k === "retentionDays"
                       ? "number"
@@ -286,9 +288,11 @@ export function Directory({ kind }: { kind: string }) {
               <Download />
               Excel
             </B>
-            <Link to="/admin/import">{t("إضافة محامين من Excel", "Ajouter des avocats depuis Excel")}</Link>
+            <B variant="outline" disabled={busy} onClick={async () => {wait(true); try {setInvitations(await api("users/invitations",{all:true}));} catch(e){notify(String(e));} finally{wait(false);} }}>{t("دعوات جميع المحامين", "Invitations de tous les avocats")}</B><Link to="/admin/import">{t("إضافة محامين من Excel", "Ajouter des avocats depuis Excel")}</Link>
           </>
         )}
+        {clerk && <B variant="outline" disabled={busy || !rows.length} onClick={async () => { if (!confirmAction()) return; wait(true); try { const all = await api("users?role=CLERK&limit=100"); if (all.total !== all.items.length) throw Error(t("عدد الحسابات يتجاوز الحد المتاح. تواصل مع الإدارة التقنية.", "Trop de comptes pour cette opération.")); const active = all.items.filter((u: Row) => u.isActive); if (!active.length) throw Error(t("لا توجد حسابات نشطة", "Aucun compte actif")); const result = await api("users/clerks/credentials", {ids: active.map((u: Row) => u.id)}); setInvitations(result); notify(t("تم إعداد رموز دخول جديدة؛ احفظ البطاقات الآن.", "Nouveaux codes préparés ; enregistrez les fiches maintenant.")); } catch(e) {notify(String(e));} finally {wait(false);} }}>{t("إعداد بطاقات دخول لكل الأمناء", "Préparer les accès de tous les greffiers")}</B>}
+        {clerk && <a className="inline-flex items-center gap-2 rounded-lg border px-4 py-2" href="/guide-greffier.pdf" download><Download size={16}/>{t("تنزيل دليل أمناء الضبط PDF", "Télécharger le guide greffier PDF")}</a>}
         <B onClick={() => edit()}>
           <Plus />
           {t("إضافة", "Ajouter")}
@@ -498,9 +502,9 @@ export function Directory({ kind }: { kind: string }) {
           </form>
         </Modal>
       )}
-      {invitations.length > 0 && <Modal title={t("دعوات المحامين", "Invitations des avocats")} close={()=>setInvitations([])}>
-        <p className="mb-4">{t("تتضمن الدعوات اسم المستخدم ورابط التنزيل. يستخدم المحامي كلمة مروره الحالية.", "Les invitations indiquent l’identifiant et le lien de téléchargement. L’avocat utilise son mot de passe actuel.")}</p>
-        <AccessSheets entries={invitations}/>
+      {invitations.length > 0 && <Modal title={clerk ? t("بطاقات أمناء الضبط", "Fiches des greffiers") : t("دعوات المحامين", "Invitations des avocats")} close={()=>setInvitations([])}>
+        <p className="mb-4">{t("تتضمن البطاقات رمز الدخول الأول عندما يكون متاحاً وصالحاً. من غيّر كلمة مروره يستخدم كلمته الحالية.", "Les fiches incluent le code initial lorsqu’il est disponible et valide. Les avocats ayant changé leur mot de passe utilisent leur mot de passe actuel.")}</p>
+        <AccessSheets entries={invitations} clerk={clerk}/>
       </Modal>}
       {deleting && <Modal title={t("حذف الحساب", "Supprimer le compte")} close={() => {if (!busy) setDeleting(undefined);}}>
         <p className="mb-4"><strong>{name(deleting)}</strong> · {deleting.username}</p>
@@ -519,7 +523,7 @@ export function Directory({ kind }: { kind: string }) {
         >
           <p>{t("كلمة مرور مؤقتة", "Mot de passe temporaire")}</p>
           <code dir="ltr">{cred.temporary}</code>
-          {law && <AccessSheets entries={[cred]} />}
+          {(law || clerk) && <AccessSheets entries={[cred]} clerk={clerk} />}
           {cred.otp && <p className="break-all">TOTP · {cred.otp}</p>}
         </Modal>
       )}
@@ -616,7 +620,7 @@ export function Configuration() {
       >
         <h3>{t("المؤسسة والسياسات", "Institution et règles")}</h3>
         <Fields
-          keys="orgAr orgFr support appDownloadUrl retentionDays maintenance allowCancel allowEdit"
+          keys="orgAr orgFr support appDownloadUrl retentionDays maintenance allowCancel allowEdit lawyerNextDayOnly lawyerCutoff"
           x={x}
           set={set}
           c={c}
@@ -832,7 +836,7 @@ export function Imports() {
               {when(r.createdAt)} · {r.originalFilename} · {r.successfulRecords}
               /{r.totalRecords}
             </summary>
-            {r.report.rows.map((x: Row) => (
+            {(Array.isArray(r.report?.rows) ? r.report.rows : []).map((x: Row) => (
               <p key={x.row}>
                 {x.row} · {label(x.status)} {x.errors?.join(", ")}
               </p>

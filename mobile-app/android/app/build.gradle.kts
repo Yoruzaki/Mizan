@@ -38,6 +38,11 @@ android {
         }
         buildTypes.getByName("release").signingConfig = signingConfigs.getByName("upload")
     }
+
+    buildTypes.getByName("release") {
+        isMinifyEnabled = true
+        isShrinkResources = true
+    }
 }
 
 kotlin {

@@ -41,7 +41,7 @@ async function read(file: Express.Multer.File) {
   if (/\.csv$/i.test(file.originalname))
     return parse(
       new TextDecoder("utf-8", { fatal: true }).decode(file.buffer),
-      { skip_empty_lines: true, trim: true, max_record_size: 5000 },
+      { bom: true, skip_empty_lines: true, trim: true, relax_column_count: true, max_record_size: 5000 },
     ) as string[][];
   if (!/\.xlsx$/i.test(file.originalname)) fail();
   await new Promise<void>((resolve, reject) =>
@@ -67,7 +67,7 @@ async function read(file: Express.Multer.File) {
   const book = new Workbook();
   await book.xlsx.load(file.buffer as never);
   const sheet = book.worksheets[0];
-  if (sheet.rowCount > 1001 || sheet.columnCount > 40) fail();
+  if (!sheet || sheet.rowCount > 1001 || sheet.columnCount > 40) fail();
   const rows: string[][] = [];
   sheet.eachRow((row) =>
     rows.push(
@@ -172,7 +172,7 @@ export class Imports {
       const row = i + 2,
         keys = [username?.toLowerCase(), registrationNumber?.toLowerCase()];
       const status =
-        !v.success || cells.length !== columns.length
+        !v.success || cells.length > columns.length
           ? "invalid"
           : keys.some((k) => used.has(k))
             ? "existing"

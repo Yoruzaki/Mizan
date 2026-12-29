@@ -66,7 +66,11 @@ class Errors implements ExceptionFilter {
       503: ["صيانة مؤقتة", "Maintenance en cours"],
       500: ["خطأ داخلي", "Erreur interne"],
     };
-    const [ar, fr] = messages[status] ?? [
+    const special = e instanceof HttpException ? e.message : "";
+    const [ar, fr] = ({
+      INTAKE_CLOSED: ["أُغلق استقبال طلبات الغد لهذه المحكمة", "Le dépôt pour demain est clôturé pour ce tribunal"],
+      HEARING_TOMORROW: ["يجب أن يكون تاريخ الجلسة غدًا", "La date d’audience doit être demain"],
+    } as Record<string, string[]>)[special] ?? messages[status] ?? [
       "تحقق من البيانات والشروط",
       "Vérifiez les champs et les conditions",
     ];

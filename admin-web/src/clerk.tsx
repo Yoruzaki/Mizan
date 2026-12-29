@@ -25,6 +25,7 @@ export function ClerkOverview() {
   ];
   return <>
     <ClerkHeading title={t("مكتب أمانة الضبط", "Bureau du greffe")}>
+      <a href="/guide-greffier.pdf" download className="inline-flex items-center gap-2 rounded-lg border px-4 py-2">{t("تنزيل دليل الاستخدام PDF", "Télécharger le guide PDF")}</a>
       <Link className="greffe-action" to="/clerk/daily"><FolderOpen size={18}/>{t("فتح سجل اليوم", "Ouvrir le registre du jour")}</Link>
     </ClerkHeading>
     <div className="greffe-metrics">{cards.map(({label,value,path,icon:Icon}) =>
