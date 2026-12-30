@@ -190,7 +190,7 @@ export class Users {
       });
       if (selected && users.length !== selected.length) fail(409);
       await audit(tx,r,"INVITATIONS_PREPARED","User",undefined,{count:users.length});
-      const file = pilot && process.env.LOCALAPPDATA ? join(process.env.LOCALAPPDATA, "MizanPilot", "invitation-codes.sealed") : null;
+      const file = pilot && process.env.INVITATION_CODES_FILE ? process.env.INVITATION_CODES_FILE : pilot && process.env.LOCALAPPDATA ? join(process.env.LOCALAPPDATA, "MizanPilot", "invitation-codes.sealed") : null;
       const codes: Record<string, {passwordHash: string; temporary: string}> = file && existsSync(file) ? JSON.parse(unseal(readFileSync(file, "utf8"))) : {};
       return users.map(u=>({username:u.username,firstName:u.firstName,lastName:u.lastName,registrationNumber:u.profile?.registrationNumber,
         ...(u.mustChangePassword && codes[u.username]?.passwordHash === u.passwordHash ? {temporary:codes[u.username].temporary} : {})}));

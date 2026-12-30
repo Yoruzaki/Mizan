@@ -9,12 +9,13 @@ export function pilotGateway(origin: string): RequestHandler {
   const url = new URL(origin);
   const db = new URL(process.env.DATABASE_URL!);
   const root = resolve(__dirname, "../../admin-web/dist");
+  const container = process.env.PILOT_CONTAINER === "1";
   if (
     process.env.NODE_ENV !== "pilot" ||
     process.env.PILOT_DATA !== "fictional" ||
-    process.env.BIND !== "127.0.0.1" ||
-    db.hostname !== "127.0.0.1" ||
-    db.pathname !== "/mizan_pilot" ||
+    (container
+      ? process.env.BIND !== "0.0.0.0" || db.hostname !== "db" || db.pathname !== "/mizan_final"
+      : process.env.BIND !== "127.0.0.1" || db.hostname !== "127.0.0.1" || db.pathname !== "/mizan_pilot") ||
     url.protocol !== "https:" ||
     url.origin !== origin ||
     process.env.MIZAN_LOCAL_ADMIN_TRIAL
@@ -25,7 +26,7 @@ export function pilotGateway(origin: string): RequestHandler {
     res.set("Cache-Control", "private, no-store, no-transform");
     res.set("X-Robots-Tag", "noindex, nofollow");
     if (
-      req.socket.remoteAddress !== "127.0.0.1" ||
+      (!container && req.socket.remoteAddress !== "127.0.0.1") ||
       req.headers.host !== url.host
     ) {
       res.sendStatus(403);
@@ -46,7 +47,9 @@ export function pilotGateway(origin: string): RequestHandler {
       return;
     }
     if (req.path === "/downloads/Mizan-Pilot.apk") {
-      const apk = resolve(process.env.LOCALAPPDATA!, "MizanPilot", "Mizan-Pilot.apk");
+      const apk = container
+        ? process.env.PILOT_APK_FILE!
+        : resolve(process.env.LOCALAPPDATA!, "MizanPilot", "Mizan-Pilot.apk");
       res.set("Content-Type", "application/vnd.android.package-archive");
       res.set("Content-Disposition", 'attachment; filename="Mizan-Pilot.apk"');
       res.sendFile(apk);
@@ -58,6 +61,10 @@ export function pilotGateway(origin: string): RequestHandler {
       const relative = req.path.slice(5) || "index.html";
       res.set("Content-Security-Policy", "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; frame-ancestors 'self'");
       res.sendFile(relative, {root: webRoot, dotfiles: "deny"});
+      return;
+    }
+    if (req.path === "/privacy" || req.path === "/privacy/") {
+      res.sendFile("privacy/index.html", { root });
       return;
     }
     const page = /^\/(?:index\.html|(?:admin|clerk)(?:\/[a-zA-Z0-9_-]+)*\/?)?$/;
