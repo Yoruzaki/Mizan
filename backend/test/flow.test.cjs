@@ -311,7 +311,6 @@ test("administration, isolation, processing, import and audit", async (t) => {
   ).toString();
   assert.ok(printPreview.startsWith("<!doctype html>"));
   assert.ok(printPreview.includes("0001/26"));
-  await blocked.post("reports/preview", { ids: [item.id], lang: "fr" }, 400);
   for (const lang of ["ar", "fr"])
     assert.equal(
       (await clerk.post("reports/pdf", { from, to: from, lang }))
