@@ -213,6 +213,7 @@ void main() {
     final c = ProviderContainer(), s = c.read(session.notifier);
     s.update({'user': lawyer});
     final keys = <String>[];
+    final submittedNames = <String>[];
     s.dio.interceptors.add(
       InterceptorsWrapper(
         onRequest: (o, h) {
@@ -230,6 +231,7 @@ void main() {
             return;
           }
           keys.add(o.headers['Idempotency-Key']);
+          submittedNames.add(o.data['concernedPersonName'] as String);
           if (keys.length == 1) {
             h.reject(DioException(requestOptions: o));
           } else {
@@ -300,6 +302,7 @@ void main() {
     expect(find.text('REQ-TEST'), findsNothing);
     await tap('تأكيد وإرسال');
     expect(keys[0], keys[1]);
+    expect(submittedNames, everyElement('اسم تجريبي'));
     expect(find.text('REQ-TEST'), findsOneWidget);
   });
   testWidgets('open history, then follow an inbox entry to the same detail', (

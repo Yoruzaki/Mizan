@@ -30,11 +30,23 @@ Widget dropdown(
     validator: (v) => v == null ? tr('حقل مطلوب', 'Champ obligatoire') : null,
   ),
 );
-Future<String?> pickDate(BuildContext context) async => (await showDatePicker(
-  context: context,
-  firstDate: DateTime(1900),
-  lastDate: DateTime(2200),
-))?.toIso8601String().substring(0, 10);
+Future<String?> pickDate(
+  BuildContext context, [
+  String? minimum,
+  String? selected,
+]) async {
+  final first = minimum == null ? DateTime(1900) : DateTime.parse(minimum);
+  final current = selected == null
+      ? (minimum == null ? DateTime.now() : first)
+      : DateTime.tryParse(selected) ?? first;
+  return (await showDatePicker(
+    context: context,
+    initialDate: current.isBefore(first) ? first : current,
+    firstDate: first,
+    lastDate: DateTime(2200),
+  ))?.toIso8601String().substring(0, 10);
+}
+
 Map<String, String> get fields => {
   'province': tr('الولاية', 'Wilaya'),
   'court': tr('المحكمة', 'Tribunal'),
@@ -135,10 +147,7 @@ class _RequestFormState extends ConsumerState<RequestForm> {
     }
     intake = widget.data['intake'];
     values['hearingDate'] =
-        old?['hearingDate']?.substring(0, 10) ??
-        (widget.data['settings']?['lawyerNextDayOnly'] == false
-            ? null
-            : intake?['targetDate']);
+        old?['hearingDate']?.substring(0, 10) ?? intake?['targetDate'];
     court = old?['department']['courtId'];
     department = old?['departmentId'];
     if (old == null) {
@@ -161,13 +170,17 @@ class _RequestFormState extends ConsumerState<RequestForm> {
       if (mounted && court == selectedCourt) {
         setState(() {
           intake = result as Data;
-          if (widget.data['settings']?['lawyerNextDayOnly'] != false) {
+          if (values['hearingDate'] == null ||
+              (values['hearingDate'] as String).compareTo(
+                    result['targetDate'] as String,
+                  ) <
+                  0) {
             values['hearingDate'] = result['targetDate'];
           }
         });
       }
     } catch (_) {
-      // The submission endpoint still validates the deadline and closure.
+      // The submission endpoint still validates the date and court closure.
     }
   }
 
@@ -247,11 +260,9 @@ class _RequestFormState extends ConsumerState<RequestForm> {
                 .where((v) => v['code'] == 'GENERAL-$court')
                 .firstOrNull ??
             (departments.length == 1 ? departments.first : null);
-    final hearing =
-        cfg['requireHearing'] == true || dep?['hearingRequired'] == true;
-    final nextDayOnly =
-        old == null && d['settings']?['lawyerNextDayOnly'] != false;
-    final intakeClosed = old == null && intake?['closed'] == true;
+    final intakeClosed =
+        intake?['closed'] == true &&
+        values['hearingDate'] == intake?['targetDate'];
     final payload = {
       ...values,
       'departmentId': dep?['id'],
@@ -343,7 +354,11 @@ class _RequestFormState extends ConsumerState<RequestForm> {
                             if (mounted && court == v) {
                               setState(() {
                                 intake = status as Data;
-                                if (nextDayOnly) {
+                                if (values['hearingDate'] == null ||
+                                    (values['hearingDate'] as String).compareTo(
+                                          status['targetDate'] as String,
+                                        ) <
+                                        0) {
                                   values['hearingDate'] = status['targetDate'];
                                 }
                                 error = '';
@@ -360,15 +375,6 @@ class _RequestFormState extends ConsumerState<RequestForm> {
                           }
                         },
                       ),
-
-                      if (dep?['deadline'] != null)
-                        Text(
-                          "${tr('آخر وقت', 'Heure limite')} ${dep['deadline']}",
-                        ),
-                      if (nextDayOnly && intake != null)
-                        Text(
-                          "${tr('طلبات الغد حتى', 'Demandes pour demain jusqu’à')} ${intake!['cutoff']}",
-                        ),
                     ],
                   ),
                 ),
@@ -392,45 +398,34 @@ class _RequestFormState extends ConsumerState<RequestForm> {
                         fields['concernedPersonName']!,
                         icon: Icons.person_outline,
                       ),
-                      if (nextDayOnly)
-                        ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          title: Text("${fields['hearingDate']} *"),
-                          subtitle: Text(
-                            values['hearingDate'] == null
-                                ? '—'
-                                : shortDate(values['hearingDate']),
-                          ),
-                          leading: const Icon(Icons.event_available_outlined),
-                        )
-                      else
-                        ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          title: Text(
-                            fields['hearingDate']! + (hearing ? ' *' : ''),
-                          ),
-                          subtitle: Text(
-                            values['hearingDate'] == null
-                                ? tr('اختر تاريخًا', 'Choisir une date')
-                                : shortDate(values['hearingDate']),
-                          ),
-                          leading: const Icon(Icons.event),
-                          onTap: () async {
-                            final v = await pickDate(context);
-                            if (mounted && v != null) {
-                              setState(() => values['hearingDate'] = v);
-                            }
-                          },
-                          trailing: values['hearingDate'] == null
-                              ? const Icon(Icons.expand_more)
-                              : IconButton(
-                                  tooltip: tr('مسح التاريخ', 'Effacer la date'),
-                                  icon: const Icon(Icons.close),
-                                  onPressed: () => setState(
-                                    () => values['hearingDate'] = null,
-                                  ),
-                                ),
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text('${fields['hearingDate']} *'),
+                        subtitle: Text(
+                          values['hearingDate'] == null
+                              ? tr('اختر تاريخًا', 'Choisir une date')
+                              : shortDate(values['hearingDate']),
                         ),
+                        leading: const Icon(Icons.event),
+                        onTap: () async {
+                          if (intake == null) return;
+                          final v = await pickDate(
+                            context,
+                            intake!['targetDate'] as String,
+                            values['hearingDate'] as String?,
+                          );
+                          if (mounted && v != null) {
+                            setState(() => values['hearingDate'] = v);
+                          }
+                        },
+                        trailing: const Icon(Icons.expand_more),
+                      ),
+                      caption(
+                        tr(
+                          'يمكن اختيار الغد أو أي تاريخ لاحق',
+                          'Choisissez demain ou une date ultérieure',
+                        ),
+                      ),
                       if (cfg['reason'] == true || cfg['requireReason'] == true)
                         field(
                           values,
@@ -496,7 +491,7 @@ class _RequestFormState extends ConsumerState<RequestForm> {
                             );
                             return;
                           }
-                          if (hearing && values['hearingDate'] == null) {
+                          if (values['hearingDate'] == null) {
                             setState(
                               () => error = tr(
                                 'يرجى تحديد تاريخ الجلسة',

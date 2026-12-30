@@ -69,7 +69,7 @@ class Errors implements ExceptionFilter {
     const special = e instanceof HttpException ? e.message : "";
     const [ar, fr] = ({
       INTAKE_CLOSED: ["أُغلق استقبال طلبات الغد لهذه المحكمة", "Le dépôt pour demain est clôturé pour ce tribunal"],
-      HEARING_TOMORROW: ["يجب أن يكون تاريخ الجلسة غدًا", "La date d’audience doit être demain"],
+      HEARING_FROM_TOMORROW: ["يجب أن يكون تاريخ الجلسة غدًا أو بعده", "La date d’audience doit être demain ou plus tard"],
     } as Record<string, string[]>)[special] ?? messages[status] ?? [
       "تحقق من البيانات والشروط",
       "Vérifiez les champs et les conditions",

@@ -93,6 +93,12 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
       language = 'ar';
       FlutterSecureStorage.setMockInitialValues({});
+      final algiersNow = DateTime.now().toUtc().add(const Duration(hours: 1));
+      final tomorrow = DateTime.utc(
+        algiersNow.year,
+        algiersNow.month,
+        algiersNow.day + 1,
+      ).toIso8601String().substring(0, 10);
       final container = ProviderContainer(),
           a = container.read(session.notifier);
       addTearDown(container.dispose);
@@ -104,6 +110,8 @@ void main() {
                 ? {'items': records, 'total': records.length}
                 : p.startsWith('notifications?')
                 ? {'items': [], 'total': 0, 'unread': 2}
+                : p.startsWith('requests/intake-status')
+                ? {'targetDate': tomorrow, 'closed': false}
                 : p.startsWith('requests/')
                 ? records.first
                 : {

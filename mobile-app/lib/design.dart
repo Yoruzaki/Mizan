@@ -253,12 +253,17 @@ Widget field(
     key: ValueKey(key),
     initialValue: data[key],
     obscureText: secret,
-    keyboardType: type,
+    keyboardType: type ?? TextInputType.text,
+    hintLocales: !secret && (type == null || type == TextInputType.text)
+        ? const [Locale('ar', 'DZ'), Locale('fr', 'DZ')]
+        : null,
     textInputAction: action,
     onFieldSubmitted: submit,
     maxLines: lines,
-    autocorrect: false,
-    enableSuggestions: false,
+    autocorrect:
+        !secret && type != TextInputType.emailAddress && key != 'caseNumber',
+    enableSuggestions:
+        !secret && type != TextInputType.emailAddress && key != 'caseNumber',
     decoration: InputDecoration(
       labelText: title,
       suffixIcon: suffix,

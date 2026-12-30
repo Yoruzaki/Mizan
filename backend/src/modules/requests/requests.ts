@@ -169,8 +169,7 @@ async function validate(tx: Tx, data: z.infer<typeof form>, clerkIntake = false)
     ((cfg.requireHearing || d.hearingRequired) && !data.hearingDate) ||
     (cfg.requireReason && !data.reason) ||
     (!cfg.reason && !cfg.requireReason && data.reason) ||
-    (cfg.requireNotes && !data.notes && !clerkIntake) ||
-    (d.deadline && local().toFormat("HH:mm") > d.deadline)
+    (cfg.requireNotes && !data.notes && !clerkIntake)
   )
     fail();
   return {
@@ -182,35 +181,45 @@ async function validate(tx: Tx, data: z.infer<typeof form>, clerkIntake = false)
 }
 const intakeKey = (courtId: string, targetDate: string) =>
   `lawyer-intake:${courtId}:${targetDate}`;
-export function intakeWindow(now: DateTime, cutoff: string) {
+export function intakeWindow(now: DateTime) {
   return {
     targetDate: now.plus({ days: 1 }).toISODate()!,
-    cutoff,
-    autoClosed: now.toFormat("HH:mm") >= cutoff,
   };
+}
+export function lawyerDateIssue(
+  hearingDate: string | null | undefined,
+  targetDate: string,
+  closed: boolean,
+) {
+  if (!hearingDate || hearingDate < targetDate) return "HEARING_FROM_TOMORROW";
+  if (hearingDate === targetDate && closed) return "INTAKE_CLOSED";
+  return null;
 }
 async function intakeStatus(tx: Tx, courtId?: string) {
   const now = local();
-  const cfg = await settings(tx);
-  const { targetDate, cutoff, autoClosed } = intakeWindow(now, cfg.lawyerCutoff);
+  const { targetDate } = intakeWindow(now);
   const closure = courtId
     ? await tx.systemSetting.findUnique({ where: { key: intakeKey(courtId, targetDate) } })
     : null;
   return {
     targetDate,
-    cutoff,
-    closed: autoClosed || !!closure,
+    closed: !!closure,
     closedByClerk: !!closure,
   };
 }
 async function checkLawyerIntake(tx: Tx, data: z.infer<typeof form>) {
   const department = await tx.department.findUniqueOrThrow({ where: { id: data.departmentId } });
   const initial = await intakeStatus(tx, department.courtId);
-  await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtext(${intakeKey(department.courtId, initial.targetDate)}))`;
+  const invalid = lawyerDateIssue(data.hearingDate, initial.targetDate, false);
+  if (invalid) fail(400, invalid);
+  const targetDate = intakeWindow(local()).targetDate;
+  const stale = lawyerDateIssue(data.hearingDate, targetDate, false);
+  if (stale) fail(400, stale);
+  if (data.hearingDate !== targetDate) return;
+  await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtext(${intakeKey(department.courtId, targetDate)}))`;
   const current = await intakeStatus(tx, department.courtId);
-  if (current.closed) fail(409, "INTAKE_CLOSED");
-  if ((await settings(tx)).lawyerNextDayOnly && data.hearingDate !== current.targetDate)
-    fail(400, "HEARING_TOMORROW");
+  const issue = lawyerDateIssue(data.hearingDate, current.targetDate, current.closed);
+  if (issue) fail(issue === "INTAKE_CLOSED" ? 409 : 400, issue);
 }
 const notice = (
   tx: Tx,

@@ -49,8 +49,6 @@ const labels: Record<string, string> = {
   isActive: "نشط|Actif",
   allowEdit: "السماح بالتعديل قبل الاستلام|Modification avant réception",
   allowCancel: "السماح بالإلغاء قبل الاستلام|Annulation avant réception",
-  lawyerNextDayOnly: "طلبات المحامي للغد فقط|Demandes avocat pour demain uniquement",
-  lawyerCutoff: "إغلاق استقبال طلبات الغد|Clôture des demandes pour demain",
   acknowledge: "استلام|Réception",
   clerkIntake: "تسجيل طلب نيابة عن محامٍ|Saisie pour un avocat",
   forward: "إحالة|Transmission",
@@ -146,7 +144,7 @@ function Fields({
               type={
                 k === "appDownloadUrl" ? "url" : k === "email"
                   ? "email"
-                  : k === "deadline" || k === "lawyerCutoff"
+                  : k === "deadline"
                     ? "time"
                     : k === "retentionDays"
                       ? "number"
@@ -209,7 +207,7 @@ export function Directory({ kind }: { kind: string }) {
       "isActive"
     : "code nameAr nameFr isActive" +
       (dept
-        ? " courtId deadline hearingRequired"
+        ? " courtId hearingRequired"
         : kind === "courts"
           ? " address"
           : types
@@ -620,7 +618,7 @@ export function Configuration() {
       >
         <h3>{t("المؤسسة والسياسات", "Institution et règles")}</h3>
         <Fields
-          keys="orgAr orgFr support appDownloadUrl retentionDays maintenance allowCancel allowEdit lawyerNextDayOnly lawyerCutoff"
+          keys="orgAr orgFr support appDownloadUrl retentionDays maintenance allowCancel allowEdit"
           x={x}
           set={set}
           c={c}

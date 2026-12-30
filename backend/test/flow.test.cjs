@@ -1,7 +1,8 @@
 const { test } = require("node:test"),
   assert = require("node:assert/strict"),
   { randomUUID } = require("crypto"),
-  { TOTP } = require("otpauth");
+  { TOTP } = require("otpauth"),
+  { DateTime } = require("luxon");
 const { client, start, accounts } = require("./client.cjs");
 test("administration, isolation, processing, import and audit", async (t) => {
   await start(t);
@@ -28,9 +29,6 @@ test("administration, isolation, processing, import and audit", async (t) => {
       });
   }
   await login(admin, accounts[0]);
-  const initialPolicy = await admin.get("settings");
-  assert.equal(initialPolicy.lawyerCutoff, "14:30");
-  await admin.patch("settings", { ...initialPolicy, lawyerCutoff: "23:59" });
   const mixedPdf = await admin.post("reports/pdf", { lang: "ar" });
   assert.equal(mixedPdf.subarray(0, 4).toString(), "%PDF");
   const mixedPreview = (await admin.post("reports/preview", { lang: "ar" })).toString();
@@ -142,6 +140,10 @@ test("administration, isolation, processing, import and audit", async (t) => {
     hearingDate: (await law.get("requests/intake-status")).targetDate,
   };
   await law.submit({ ...payload, hearingDate: "2000-01-01" }, randomUUID(), 400);
+  await law.submit({ ...payload, hearingDate: DateTime.now().setZone("Africa/Algiers").toISODate() }, randomUUID(), 400);
+  const futureDate = new Date(Date.parse(payload.hearingDate + "T12:00:00Z") + 86400000).toISOString().slice(0, 10);
+  const futureRequest = await law.submit({ ...payload, caseNumber: "future-0001", hearingDate: futureDate }, randomUUID());
+  assert.equal(futureRequest.caseNumber, "future-0001");
   const idempotency = randomUUID();
   const generalRequest = await law.submit(
     { ...payload, departmentId: general.id, caseNumber: "GENERAL-0001" },
@@ -339,6 +341,8 @@ test("administration, isolation, processing, import and audit", async (t) => {
   assert.equal((await generalClerk.post("requests/intake-close", { courtId })).closedByClerk, true);
   assert.equal((await law.get("requests/intake-status?courtId=" + courtId)).closed, true);
   await law.submit({ ...payload, caseNumber: "after-close" }, randomUUID(), 409);
+  const afterClose = await law.submit({ ...payload, caseNumber: "future-after-close", hearingDate: futureDate }, randomUUID());
+  assert.equal(afterClose.caseNumber, "future-after-close");
   await admin.post("users/bulk", { ids: [a.id], isActive: false });
   await law.get("auth/me", 401);
   await clerk.delete("users/" + a.id, 403);

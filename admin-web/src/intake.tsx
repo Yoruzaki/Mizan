@@ -269,11 +269,6 @@ function IntakeForm({
                 {(cfg.reason || cfg.requireReason) &&
                   field("reason", cfg.requireReason)}
               </div>
-              {department?.deadline && (
-                <p>
-                  {label("deadline")} · {department.deadline}
-                </p>
-              )}
             </>
           )}
           {error && (
