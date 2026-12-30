@@ -189,6 +189,15 @@ test("administration, isolation, processing, import and audit", async (t) => {
     (await clerk.get("statistics")).departments.map((d) => d.departmentId),
     [d1],
   );
+  const tomorrowRequests = await clerk.get(
+    `requests?by=hearing&from=${payload.hearingDate}&to=${payload.hearingDate}`,
+  );
+  assert.ok(tomorrowRequests.items.some((request) => request.id === item.id));
+  assert.ok(!tomorrowRequests.items.some((request) => request.id === futureRequest.id));
+  assert.equal(
+    (await clerk.get("statistics")).tomorrow.reduce((total, group) => total + group._count, 0),
+    tomorrowRequests.total,
+  );
   await clerk.get(outsidePath, 404);
   await clerk.get(outsidePath + "/history", 404);
   await clerk.post(

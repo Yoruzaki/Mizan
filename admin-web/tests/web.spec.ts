@@ -138,11 +138,16 @@ test("clerk daily list, administrative route protection and scoped detail", asyn
     await expect(page.getByRole("heading", {name: "المحاكم المسندة إليّ"})).toBeVisible();
     await page.locator('.greffe-line[href*="courtId="]').click();
     await expect(page).toHaveURL(new RegExp(department.courtId));
+    const dailyList = page.waitForResponse(response => response.url().includes("/api/v1/requests?") && response.url().includes("by=hearing"));
     await page.locator("nav a[href='/clerk/daily']").click();
     await expect(page.getByLabel("الولاية")).toHaveCount(0);
-    await expect(page.locator('input[type="date"]').first()).toHaveValue(
-      new Date().toLocaleDateString("sv-SE", { timeZone: "Africa/Algiers" }),
-    );
+    await expect(page.getByText("طلبات جلسات الغد", { exact: false })).toBeVisible();
+    await expect(page.locator('input[type="date"]')).toHaveCount(0);
+    await expect(page.locator("nav a[href='/clerk/reports']")).toHaveCount(0);
+    const tomorrow = (await (await page.request.get("/api/v1/requests/intake-status")).json()).targetDate;
+    const dailyUrl = new URL((await dailyList).url());
+    expect(dailyUrl.searchParams.get("from")).toBe(tomorrow);
+    expect(dailyUrl.searchParams.get("to")).toBe(tomorrow);
     await page.locator("a[href='/clerk/requests']").click();
     await page.getByText("DEMO-1000", { exact: true }).click();
     await expect(page.locator("dialog")).toContainText("000/26");

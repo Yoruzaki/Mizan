@@ -6,12 +6,22 @@ export class Statistics {
   @Get() async stats(@Req() r: Actor) {
     const where = scope(r),
       start = local().startOf("day"),
-      today = { ...where, createdAt: { gte: start.toJSDate() } };
-    const [status, types, daily, departments, series, admin] =
+      today = { ...where, createdAt: { gte: start.toJSDate() } },
+      hearingTomorrow = {
+        ...where,
+        hearingDate: {
+          gte: new Date(`${start.plus({ days: 1 }).toISODate()}T00:00:00.000Z`),
+          lt: new Date(`${start.plus({ days: 2 }).toISODate()}T00:00:00.000Z`),
+        },
+      };
+    const [status, types, daily, tomorrow, departments, series, admin] =
       await Promise.all([
         db.request.groupBy({ by: ["status"], where, _count: true }),
         db.request.groupBy({ by: ["typeId"], where, _count: true }),
         db.request.groupBy({ by: ["typeId"], where: today, _count: true }),
+        r.user.role === "CLERK"
+          ? db.request.groupBy({ by: ["typeId"], where: hearingTomorrow, _count: true })
+          : Promise.resolve([]),
         db.request.groupBy({ by: ["departmentId"], where, _count: true }),
         Promise.all(
           Array.from({ length: 7 }, async (_, i) => {
@@ -40,6 +50,6 @@ export class Statistics {
             ])
           : null,
       ]);
-    return { status, types, daily, departments, series, admin };
+    return { status, types, daily, tomorrow, departments, series, admin };
   }
 }

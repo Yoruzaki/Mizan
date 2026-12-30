@@ -385,7 +385,7 @@ function App() {
       : [
           [
             "daily",
-            t("طلبات اليوم", "Journée"),
+            t("طلبات اليوم", "Demandes du jour"),
             CalendarDays,
             <Requests daily />,
           ] as (typeof entries)[number],
@@ -400,9 +400,9 @@ function App() {
             <Directory kind="request-types" />,
           ],
           ["import", t("استيراد البيانات", "Importation"), FileUp, <Imports />],
+          ["reports", t("التقارير", "Rapports"), ChartColumn, <Requests reports />],
         ] as typeof entries)
       : []),
-    ["reports", t("التقارير", "Rapports"), ChartColumn, <Requests reports />],
     ...(admin
       ? ([
           ["audit", t("سجل النشاط", "Journal"), History, <Audit />],

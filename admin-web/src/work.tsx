@@ -1,4 +1,4 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { useSearchParams, Link } from "react-router-dom";
 import {
   RefreshCw,
@@ -448,16 +448,26 @@ export function Requests({
     [pdf, preview] = useState("");
   const admin = location.pathname.startsWith("/admin"),
     c = useCatalog(),
+    hearingDay = useData("requests/intake-status", daily),
     [filter, change] = useState<Row>({
       by: "submission",
       lawyerId: search.get("lawyerId"),
       courtId: search.get("courtId"),
       status: search.get("status"),
-      ...((daily || reports) && { from: today(), to: today() }),
+      ...(reports && { from: today(), to: today() }),
     });
-  const q = useData("requests?" + params({ ...filter, page })),
+  const tomorrow = hearingDay.data?.targetDate as string | undefined;
+  const effectiveFilter = daily
+    ? { ...filter, by: "hearing", from: tomorrow, to: tomorrow }
+    : filter;
+  const q = useData("requests?" + params({ ...effectiveFilter, page }), !daily || !!tomorrow),
     rows: Row[] = q.isError ? [] : q.data?.items || [],
     history = useData("reports", reports);
+  useEffect(() => {
+    if (!daily) return;
+    const timer = window.setInterval(() => hearingDay.refetch(), 60000);
+    return () => window.clearInterval(timer);
+  }, [daily, hearingDay.refetch]);
   const clerkPolicy = useData("settings", !admin);
   const selectedCourt = filter.courtId || (c.courts.length === 1 ? c.courts[0].id : "");
   const intake = useData("requests/intake-status?courtId=" + selectedCourt, !admin && !!selectedCourt);
@@ -471,7 +481,7 @@ export function Requests({
     wait(true);
     try {
       const result = await api("reports/" + format, {
-        ...Object.fromEntries(new URLSearchParams(params(filter))),
+        ...Object.fromEntries(new URLSearchParams(params(effectiveFilter))),
         lang: document.documentElement.lang,
         ids: all || !ids.length ? undefined : ids,
       });
@@ -479,7 +489,7 @@ export function Requests({
       else
         save(
           result,
-          "Mahami-" + today() + (format === "excel" ? ".xlsx" : ".pdf"),
+          "Mahami-" + (daily ? tomorrow : today()) + (format === "excel" ? ".xlsx" : ".pdf"),
         );
       cache.invalidateQueries({ queryKey: ["reports"] });
     } catch (e) {
@@ -493,7 +503,7 @@ export function Requests({
     if (!confirm(t("استلام الطلبات المحددة؟", "Réceptionner les demandes sélectionnées ?"))) return;
     wait(true);
     try {
-      const result = await api("requests/bulk-acknowledge", all ? Object.fromEntries(new URLSearchParams(params(filter))) : { ids }, "POST");
+      const result = await api("requests/bulk-acknowledge", all ? Object.fromEntries(new URLSearchParams(params(effectiveFilter))) : { ids }, "POST");
       notify(t(`تم استلام ${result.received} طلب`, `${result.received} demande(s) réceptionnée(s)`));
       select([]);
       every(false);
@@ -525,15 +535,16 @@ export function Requests({
                 status: "",
                 courtId: "",
                 typeId: "",
-                by: "submission",
-                from: daily ? today() : "",
-                to: daily ? today() : "",
+                ...(!daily && { by: "submission", from: "", to: "" }),
               });
               open(key);
             }}
           />
         )}
         {!admin && <h2>{t("تصفية السجل", "Filtrer le registre")}</h2>}
+        {daily && <p className="mb-4 text-sm" aria-live="polite">
+          {t("طلبات جلسات الغد", "Demandes pour les audiences de demain")} · <strong dir="ltr">{tomorrow || "…"}</strong>
+        </p>}
         <div className="fields mt-0!">
           <label>
             {t("بحث", "Recherche")}
@@ -547,26 +558,28 @@ export function Requests({
               onChange={(e) => update({ q: e.target.value })}
             />
           </label>
-          <label>
-            {t("التاريخ", "Date")}
-            <select
-              value={filter.by}
-              onChange={(e) => update({ by: e.target.value })}
-            >
-              <option value="submission">{t("الإرسال", "Envoi")}</option>
-              <option value="hearing">{label("hearing")}</option>
-            </select>
-          </label>
-          {["from", "to"].map((k, i) => (
-            <label key={k}>
-              {i ? t("إلى", "Au") : t("من", "Du")}
-              <input
-                type="date"
-                value={filter[k] || ""}
-                onChange={(e) => update({ [k]: e.target.value })}
-              />
+          {!daily && <>
+            <label>
+              {t("التاريخ", "Date")}
+              <select
+                value={filter.by}
+                onChange={(e) => update({ by: e.target.value })}
+              >
+                <option value="submission">{t("الإرسال", "Envoi")}</option>
+                <option value="hearing">{label("hearing")}</option>
+              </select>
             </label>
-          ))}
+            {["from", "to"].map((k, i) => (
+              <label key={k}>
+                {i ? t("إلى", "Au") : t("من", "Du")}
+                <input
+                  type="date"
+                  value={filter[k] || ""}
+                  onChange={(e) => update({ [k]: e.target.value })}
+                />
+              </label>
+            ))}
+          </>}
           {["courtId", "typeId", "status"].map(
             (k, i) => (
               <label key={k}>
@@ -616,7 +629,7 @@ export function Requests({
           </B>
           <button
             onClick={() => {
-              change({ by: "submission" });
+              change(daily ? {} : { by: "submission" });
               select([]);
               every(false);
               set(1);
@@ -730,7 +743,7 @@ export function Requests({
             <div className="bar mb-4">
               <B onClick={() => {printFrame.current?.contentWindow?.focus(); printFrame.current?.contentWindow?.print();}}><Printer size={18}/>{t("طباعة السجل", "Imprimer le registre")}</B>
               <a className="inline-flex items-center gap-2 rounded-lg border px-4 py-2" href={pdf} target="_blank" rel="noopener noreferrer"><Printer size={18}/>{t("فتح التقرير للطباعة", "Ouvrir pour imprimer")}</a>
-              <a className="inline-flex items-center gap-2 rounded-lg border px-4 py-2" href={pdf} download={"Mohami-registre-" + today() + ".html"}><Download size={18}/>{t("تنزيل التقرير", "Télécharger le rapport")}</a>
+              <a className="inline-flex items-center gap-2 rounded-lg border px-4 py-2" href={pdf} download={"Mohami-registre-" + (daily ? tomorrow : today()) + ".html"}><Download size={18}/>{t("تنزيل التقرير", "Télécharger le rapport")}</a>
             </div>
             <p className="mb-3 text-sm">{t("إذا لم تظهر المعاينة، افتح التقرير للطباعة أو نزّله. استخدم زر طباعة السجل.", "Si l’aperçu ne s’affiche pas, ouvrez ou téléchargez le rapport, puis utilisez la commande Imprimer de votre navigateur.")}</p>
             <iframe ref={printFrame} title={t("معاينة التقرير", "Aperçu du registre")} src={pdf} width="100%" className="h-[70vh]" />

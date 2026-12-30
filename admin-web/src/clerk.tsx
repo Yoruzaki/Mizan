@@ -19,7 +19,7 @@ export function ClerkOverview() {
   const s = stats.data;
   const count = (status: string) => s.status.find((r: Row) => r.status === status)?._count ?? 0;
   const cards = [
-    {label: t("طلبات اليوم", "Demandes du jour"), value: s.series.at(-1)?.count ?? 0, path: "daily", icon: CalendarDays},
+    {label: t("طلبات اليوم", "Demandes du jour"), value: s.tomorrow?.reduce((total: number, row: Row) => total + row._count, 0) ?? 0, path: "daily", icon: CalendarDays},
     {label: t("بانتظار الاستلام", "À réceptionner"), value: count("SUBMITTED"), path: "requests?status=SUBMITTED", icon: Clock3},
     {label: t("الطلبات المستلمة", "Demandes reçues"), value: count("RECEIVED"), path: "requests?status=RECEIVED", icon: CheckCheck},
   ];
@@ -38,8 +38,8 @@ export function ClerkOverview() {
             <Landmark/><div><strong>{name(court)}</strong><p>{t("عرض الطلبات", "Consulter les demandes")}</p></div><ChevronRight className="greffe-arrow"/>
           </Link>) : courts.isSuccess ? <p>{t("لم تُسند إليك محاكم بعد. تواصل مع المسؤول.", "Aucun tribunal affecté. Contactez votre administrateur.")}</p> : <Empty query={courts}/>}
       </section>
-      <section className="panel"><h2>{t("طلبات اليوم حسب النوع", "Demandes du jour par type")}</h2>
-        {catalog.types.map(type=><div className="greffe-line" key={type.id}><span>{name(type)}</span><b>{s.daily.find((r: Row)=>r.typeId===type.id)?._count ?? 0}</b></div>)}
+      <section className="panel"><h2>{t("طلبات جلسات الغد حسب النوع", "Demandes pour les audiences de demain par type")}</h2>
+        {catalog.types.map(type=><div className="greffe-line" key={type.id}><span>{name(type)}</span><b>{s.tomorrow?.find((r: Row)=>r.typeId===type.id)?._count ?? 0}</b></div>)}
       </section>
     </div>
     <section className="panel"><h2>{t("آخر الطلبات المستلمة", "Dernières demandes reçues")}</h2>
