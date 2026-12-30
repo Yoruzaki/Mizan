@@ -242,6 +242,9 @@ export class Reports {
       const browser = await puppeteer.launch({
         executablePath: process.env.CHROME,
         headless: true,
+        // Docker's pilot runtime blocks Chromium namespaces. Reports render only
+        // escaped, server-generated HTML, with page JavaScript disabled below.
+        args: process.env.PILOT_CONTAINER === "1" ? ["--no-sandbox"] : [],
       });
       try {
         const tab = await browser.newPage();
